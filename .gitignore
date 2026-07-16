@@ -1,0 +1,9 @@
+node_modules
+dist
+.vite
+*.log
+.DS_Store
+.env
+public/assets/models/_raw
+public/assets/hdri/*.hdr
+public/assets/hdri/*.exr

@@ -1,0 +1,127 @@
+// WebSocket client. Owns remote-player avatars (create/update/remove), sends a throttled
+// state outbox, and forwards coaster/interact events to main for authoritative handling.
+// Falls back gracefully to single-player if the relay is unreachable.
+import { state } from '../state.js';
+import { CONFIG, pickColor } from '../config.js';
+import { MSG, encode, decode, makeProfile } from './protocol.js';
+import { createAvatar } from '../player/avatar.js';
+
+export function createNetClient(scene, { onCoaster, onInteract, onPeersChanged, onToast } = {}) {
+  const peers = state.net.peers;
+  let ws = null;
+  const profile = { ...makeProfile(), color: '#7cf0c0' };
+  profile.color = pickColor(profile.name);
+  let outboxAcc = 0;
+  let reconnectT = null;
+
+  function resolveUrl() {
+    const q = new URLSearchParams(location.search).get('server');
+    if (q) return q;
+    const h = location.hostname;
+    if (h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0') return `ws://${location.hostname}:8080`;
+    return `wss://${location.host}`; // expects a reverse-proxied relay; falls back otherwise
+  }
+
+  function connect() {
+    try { ws = new WebSocket(resolveUrl()); }
+    catch (e) { scheduleReconnect(); return; }
+    ws.onopen = () => {
+      state.net.relayUp = true;
+      send({ type: MSG.PROFILE, name: profile.name, color: profile.color });
+    };
+    ws.onmessage = (ev) => {
+      const m = decode(typeof ev.data === 'string' ? ev.data : '');
+      if (m) handle(m);
+    };
+    ws.onclose = () => {
+      const was = state.net.connected;
+      state.net.relayUp = false; state.net.connected = false;
+      cleanupPeers();
+      if (was) onPeersChanged?.();
+      scheduleReconnect();
+    };
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  }
+
+  function scheduleReconnect() {
+    if (reconnectT) return;
+    reconnectT = setTimeout(() => { reconnectT = null; connect(); }, CONFIG.net.reconnectMs);
+  }
+
+  function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(encode(obj)); }
+
+  function handle(m) {
+    switch (m.type) {
+      case MSG.HELLO:
+        state.net.id = m.id;
+        state.net.connected = true;
+        for (const p of (m.peers || [])) ensurePeer(p.id, p.name, p.color);
+        onPeersChanged?.();
+        break;
+      case MSG.JOIN:
+        ensurePeer(m.id, m.name, m.color);
+        onPeersChanged?.();
+        if (m.name) onToast?.(`${m.name} joined the forest`);
+        break;
+      case MSG.LEAVE:
+        if (state.coaster.driverId === m.id) state.coaster.driverId = null;
+        removePeer(m.id);
+        onPeersChanged?.();
+        break;
+      case MSG.STATE: {
+        ensurePeer(m.from, m.name, m.color);
+        const p = peers.get(m.from);
+        p.snap = { pos: m.pos, yaw: m.yaw, moving: m.moving, boarded: m.boarded, recv: performance.now() };
+        break;
+      }
+      case MSG.COASTER: onCoaster?.(m.from, { t: m.t, speed: m.speed }); break;
+      case MSG.INTERACT: onInteract?.(m.from, m); break;
+    }
+  }
+
+  function ensurePeer(id, name, color) {
+    if (id == null || id === state.net.id || peers.has(id)) return;
+    const avatar = createAvatar({ name: name || 'Player', color: color || '#ffffff' });
+    scene.add(avatar.group);
+    peers.set(id, { snap: null, avatar, profile: { name: name || 'Player', color: color || '#fff' } });
+  }
+  function removePeer(id) {
+    const p = peers.get(id);
+    if (!p) return;
+    scene.remove(p.avatar.group);
+    peers.delete(id);
+  }
+  function cleanupPeers() { for (const id of [...peers.keys()]) removePeer(id); }
+
+  function update(dt) {
+    outboxAcc += dt;
+    const interval = 1 / CONFIG.net.outboxHz;
+    if (state.net.connected && outboxAcc >= interval) {
+      outboxAcc = 0;
+      const P = state.player;
+      send({
+        type: MSG.STATE,
+        pos: [+P.pos.x.toFixed(2), +P.pos.y.toFixed(2), +P.pos.z.toFixed(2)],
+        yaw: +P.yaw.toFixed(3),
+        moving: P.moving,
+        boarded: state.coaster.boarded,
+        name: profile.name,
+        color: profile.color,
+      });
+    }
+    for (const p of peers.values()) {
+      if (p.snap) {
+        p.avatar.update(p.snap, dt);
+        p.avatar.group.visible = !p.snap.boarded;
+      }
+    }
+  }
+
+  return {
+    connect, update, send,
+    sendCoaster: (t, speed) => send({ type: MSG.COASTER, t: +t.toFixed(4), speed: +speed.toFixed(2) }),
+    sendInteract: (obj) => send({ type: MSG.INTERACT, ...obj }),
+    profile,
+    get peers() { return peers; },
+  };
+}

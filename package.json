@@ -1,0 +1,32 @@
+{
+  "name": "kimpossible",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "3D browser adventure game — open-world forest exploration + photo-billboard rollercoaster tour, 2-player over WebSockets.",
+  "scripts": {
+    "dev": "concurrently -k -n SERVER,WEB -c magenta,cyan \"npm:server\" \"vite\"",
+    "server": "node server/relay.mjs",
+    "start": "node server/relay.mjs",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "keywords": [
+    "three.js",
+    "webgl",
+    "game",
+    "rollercoaster",
+    "multiplayer",
+    "websockets"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.185.1",
+    "ws": "^8.21.1"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.3",
+    "playwright": "^1.61.1",
+    "vite": "^8.1.5"
+  }
+}

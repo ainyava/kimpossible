@@ -1,0 +1,99 @@
+# 🌲 Kimpossible — Forest Adventure
+
+A fancy, browser-based **3D adventure game**. Freely explore an open-world forest, then board a
+**rollercoaster** you can drive, riding past **billboards that showcase photos of your life**.
+Built with **Three.js**, **Vite**, and **WebSockets** for **2-player** co-op exploration.
+
+![controls](https://img.shields.io/badge/WASD-move) ![ride](https://img.shields.io/badge/E-ride)
+
+## ✨ Features
+
+- **Open world** — rolling procedural terrain, a lake, dense instanced forest, grass, rocks, a campfire, and a welcome arch.
+- **Memory Coaster** — a spline track with hills, a controllable cart (throttle/brake, momentum + gravity), banking lean and a speed-reactive camera (FOV kick + thrill bloom).
+- **Photo billboards** — the coaster tour passes framed billboards showing *your* photos with captions/years.
+- **2-player over WebSockets** — see the other player's avatar + nametag roam in real time, and share the cart (one drives, the other rides along).
+- **Atmosphere** — realistic atmospheric sky + image-based lighting, soft shadows, fog, **wind** (sways grass, drifts leaves, modulates audio), **fireflies**, campfire smoke, **synthesized audio** (forest ambience, birds, wind, footsteps, coaster clack), bloom + vignette postprocessing.
+
+## 🚀 Quick start
+
+```bash
+npm install
+npm run dev      # starts the WebSocket relay (:8080) + Vite dev server (:5173)
+```
+
+Open **http://localhost:5173**, click **Enter the forest**, and play.
+
+**2-player test:** open the URL in a second browser tab (or another device on your LAN using
+`http://<this-machine-ip>:5173`). You'll see each other. To use a remote relay, append
+`?server=wss://your-relay-host` to the URL.
+
+### Controls
+
+| Action | Keys |
+|---|---|
+| Move | `W` `A` `S` `D` / arrows |
+| Sprint | `Shift` |
+| Look | Mouse (click to capture, `Esc` to release) |
+| Jump | `Space` |
+| Interact / Board / Exit coaster | `E` |
+| Coaster throttle | `W` / `↑` |
+| Coaster brake | `S` / `↓` |
+
+## 🖼️ Add your life photos
+
+Drop images into [`public/assets/billboards/`](public/assets/billboards/) — see
+[`public/assets/billboards/README.txt`](public/assets/billboards/README.txt).
+
+- **Easiest:** name them `01.jpg`, `02.jpg`, … (auto-detected, up to 20).
+- **Richest:** edit `public/assets/billboards/manifest.json` to set captions + years.
+
+In dev, just reload. For a production build, rebuild so new files are copied into `dist/`.
+
+## 📦 Build & deploy
+
+```bash
+npm run build      # static bundle in dist/
+npm run preview    # serve the production build locally
+```
+
+`dist/` is static — host it on Netlify, Vercel, GitHub Pages, etc.
+
+**Web multiplayer:** the static site needs the WebSocket relay running somewhere. Deploy
+`server/relay.mjs` (plain Node, no deps beyond `ws`) to Render / Railway / Fly / any Node host:
+
+```bash
+PORT=8080 node server/relay.mjs
+```
+
+Then have players open your static site with `?server=wss://your-relay-host`. If the relay is
+unreachable the game runs single-player automatically.
+
+## 🎨 Assets
+
+The world is **procedurally generated** (geometry + PBR textures in code) so it boots with zero
+downloads and looks consistent everywhere. The asset pipeline (`src/utils/assets.js`) also
+supports real CC0 **GLTF/HDR** assets via Draco/KTX2 loaders with graceful fallback — drop
+models/HDRIs/textures into `public/assets/{models,hdri,textures}/` and wire them in. See
+[`CREDITS.md`](CREDITS.md).
+
+## 🧱 Project structure
+
+```
+src/
+  main.js            bootstrap + render loop
+  config.js          tunables + asset manifest
+  state.js           shared mutable game state
+  world/             environment, lighting, terrain, forest, props
+  coaster/           track, cart, station
+  billboards/        photo billboards (drop-in folder)
+  player/            first-person controller, remote avatars
+  effects/           wind, particles, audio, postprocessing
+  net/               WebSocket client + protocol
+  ui/                HUD + loading screen
+server/relay.mjs     2-player WebSocket relay
+public/assets/       billboards (your photos) + optional models/hdri/textures/sounds
+```
+
+## 🛠️ Tech
+
+Three.js · Vite · ws · Web Audio API · Pointer Lock API. MIT licensed.

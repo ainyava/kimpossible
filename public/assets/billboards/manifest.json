@@ -1,0 +1,4 @@
+{
+  "_README": "List your life photos here for custom captions/years. Drop the image files into this same folder. If this list is empty or the file is absent, the game auto-detects numbered files (01.jpg, 02.png, ...) and otherwise shows stylish placeholders. See README.txt in this folder.",
+  "photos": []
+}

@@ -1,0 +1,306 @@
+// Kimpossible — bootstrap + main loop. Wires renderer, world, coaster, player, effects,
+// networking and HUD into a single render loop. See README for controls and deployment.
+import * as THREE from 'three';
+import { CONFIG } from './config.js';
+import { state, MODE, setMode } from './state.js';
+import { heightAt, createTerrain } from './world/terrain.js';
+import { createEnvironment } from './world/environment.js';
+import { createLighting } from './world/lighting.js';
+import { createForest } from './world/forest.js';
+import { createProps } from './world/props.js';
+import { createTrack } from './coaster/track.js';
+import { createStation } from './coaster/station.js';
+import { createCart } from './coaster/cart.js';
+import { createBillboards } from './billboards/billboards.js';
+import { createParticles } from './effects/particles.js';
+import { AudioEngine } from './effects/audio.js';
+import { createPostprocessing } from './effects/postprocessing.js';
+import { updateWind, windState } from './effects/wind.js';
+import { createController } from './player/controller.js';
+import { createNetClient } from './net/client.js';
+import { createHUD } from './ui/hud.js';
+import { createLoading } from './ui/loading.js';
+import { clamp, damp } from './utils/math.js';
+
+const WATER = CONFIG.world.waterLevel;
+const tick = () => new Promise((r) => requestAnimationFrame(r));
+
+async function main() {
+  const loading = createLoading();
+  const hud = createHUD();
+  hud.setNet(false);
+
+  // ---- Renderer ----
+  const canvas = document.createElement('canvas');
+  document.getElementById('app').appendChild(canvas);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.pixelRatioMax));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.VSMShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.3, 4000);
+  camera.position.set(0, 6, 0);
+
+  loading.set(0.04, 'Painting the sky…');
+  const env = createEnvironment(renderer, scene);
+  const lights = createLighting(scene, env.sunDir);
+
+  loading.set(0.12, 'Sculpting terrain…');
+  const terrain = createTerrain(scene);
+  state.terrain = terrain;
+  await tick();
+
+  loading.set(0.24, 'Laying the coaster track…');
+  const track = createTrack(scene, { heightAt });
+  const station = createStation(scene, { track, heightAt });
+  const cart = createCart(track);
+
+  // Forest/props must avoid the spawn/station clearings, the track corridor and the water.
+  const isBlocked = (x, z) =>
+    Math.hypot(x, z) < 52 ||
+    Math.hypot(x - station.start.x, z - station.start.z) < 22 ||
+    track.nearTrack(x, z, 8.5) ||
+    heightAt(x, z) < WATER + 0.6;
+
+  loading.set(0.42, 'Planting the forest…');
+  await tick();
+  createForest(scene, { heightAt, isBlocked });
+  const props = createProps(scene, { heightAt });
+
+  loading.set(0.62, 'Hanging the billboards…');
+  await tick();
+  const billboards = await createBillboards(scene, {
+    track,
+    heightAt,
+    onCaption: (photo) => hud.setCaption(photo),
+  });
+
+  loading.set(0.8, 'Stirring up the wind…');
+  await tick();
+  const particles = createParticles(scene);
+  const audio = new AudioEngine();
+  state.audio = audio;
+  const post = createPostprocessing(renderer, scene, camera);
+
+  loading.set(0.9, 'Tuning controls & connecting…');
+  await tick();
+  const controller = createController(camera, { heightAt });
+
+  // Spawn the player under the welcome arch.
+  state.player.pos.copy(props.spawn);
+  state.player.pos.y = heightAt(props.spawn.x, props.spawn.z);
+  state.player.yaw = Math.PI; // face +Z, into the forest toward the coaster
+  camera.position.set(state.player.pos.x, state.player.pos.y + CONFIG.player.eyeHeight, state.player.pos.z);
+
+  // ---- Networking ----
+  const net = createNetClient(scene, {
+    onCoaster: (from, data) => {
+      state.coaster.driverId = from;
+      const localDriving = state.coaster.boarded && state.coaster.driverId === state.net.id;
+      if (!localDriving) { cart.setT(data.t); cart.setSpeed(data.speed); }
+    },
+    onInteract: (from, m) => {
+      if (m.action === 'claim') state.coaster.driverId = from;
+      else if (m.action === 'release' && state.coaster.driverId === from) state.coaster.driverId = null;
+    },
+    onPeersChanged: refreshPlayerList,
+    onToast: (t) => hud.toast(t),
+  });
+  net.connect();
+  state.player.color = net.profile.color;
+
+  // ---- Input: interact + click-to-lock ----
+  window.addEventListener('keydown', (e) => { if (e.code === 'KeyE') onInteractKey(); });
+  renderer.domElement.addEventListener('click', () => {
+    if (state.started && !state.pointerLocked && state.mode === MODE.ROAM) controller.lock();
+  });
+
+  function onInteractKey() {
+    if (!state.started) return;
+    if (state.mode === MODE.ROAM) {
+      const dz = Math.hypot(
+        state.player.pos.x - station.boardZone.center.x,
+        state.player.pos.z - station.boardZone.center.z
+      );
+      if (dz < station.boardZone.radius) board();
+    } else if (state.mode === MODE.COASTER) {
+      exitCoaster();
+    }
+  }
+
+  function board() {
+    setMode(MODE.COASTER);
+    state.coaster.boarded = true;
+    state.coaster.camYaw = 0;
+    state.coaster.camPitch = 0;
+    state.player.vel.set(0, 0, 0);
+    if (state.coaster.driverId == null) {
+      state.coaster.driverId = state.net.id;
+      net.sendInteract({ action: 'claim' });
+      hud.toast("You're driving! W / ↑ to throttle, S / ↓ to brake");
+    } else {
+      hud.toast('Riding along — enjoy the tour!');
+    }
+    refreshPlayerList();
+  }
+
+  function exitCoaster() {
+    if (state.coaster.driverId === state.net.id) {
+      state.coaster.driverId = null;
+      net.sendInteract({ action: 'release' });
+    }
+    setMode(MODE.ROAM);
+    state.coaster.boarded = false;
+    const fr = track.frameAt(cart.getT());
+    const gx = fr.pos.x, gz = fr.pos.z;
+    state.player.pos.set(gx, heightAt(gx, gz), gz);
+    state.player.vel.set(0, 0, 0);
+    camera.up.set(0, 1, 0);
+    hud.toast('Safely back on the ground.');
+    refreshPlayerList();
+  }
+
+  function refreshPlayerList() {
+    const entries = [];
+    entries.push({
+      name: net.profile.name, color: net.profile.color, me: true,
+      tag: state.coaster.boarded ? 'riding' : (state.mode === MODE.COASTER ? 'riding' : 'exploring'),
+    });
+    for (const [, p] of net.peers) {
+      entries.push({ name: p.profile.name, color: p.profile.color, me: false, tag: p.snap?.boarded ? 'riding' : 'exploring' });
+    }
+    hud.setPlayers(entries);
+    hud.setNet(state.net.connected);
+  }
+
+  // ---- Start gate (user gesture: audio unlock + pointer lock) ----
+  loading.set(1, 'Ready');
+  loading.hide();
+  loading.showGate(() => {
+    audio.unlock();
+    state.started = true;
+    controller.lock();
+    refreshPlayerList();
+    hud.toast('Welcome! Find the coaster station and press E to ride.');
+  });
+
+  // ---- Loop state ----
+  let last = performance.now();
+  let stepDistance = 0;
+  let coasterSendAcc = 0;
+  let listAcc = 0;
+  const viewer = new THREE.Vector3();
+
+  function viewerPos() { return viewer.copy(camera.position); }
+
+  function updatePrompt() {
+    if (state.mode === MODE.ROAM) {
+      const dz = Math.hypot(
+        state.player.pos.x - station.boardZone.center.x,
+        state.player.pos.z - station.boardZone.center.z
+      );
+      hud.setPrompt(dz < station.boardZone.radius ? 'Press <b>E</b> to ride the coaster' : null);
+    } else {
+      hud.setPrompt('<b>W</b>/<b>↑</b> throttle · <b>S</b>/<b>↓</b> brake · <b>E</b> to get off');
+    }
+  }
+
+  function rideCamera(fr, dt) {
+    const seat = fr.pos.clone()
+      .addScaledVector(fr.up, CONFIG.coaster.cartHeight)
+      .addScaledVector(fr.tan, -0.5);
+    camera.position.copy(seat);
+    const fwd = fr.tan.clone().applyAxisAngle(fr.up, state.coaster.camYaw);
+    camera.up.copy(fr.up);
+    camera.lookAt(seat.clone().add(fwd));
+    camera.rotateX(state.coaster.camPitch);
+    camera.rotateZ(-fr.lean * 0.6);
+    const targetFov = 72 + clamp(fr.speed / CONFIG.coaster.maxSpeed, 0, 1) * 20;
+    camera.fov = damp(camera.fov, targetFov, 4, dt);
+    camera.updateProjectionMatrix();
+  }
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    state.time += dt;
+
+    let effectSpeed = 0;
+
+    if (state.started) {
+      if (state.mode === MODE.ROAM) {
+        controller.update(dt);
+        effectSpeed = state.player.vel.length();
+        // footstep cadence
+        stepDistance += effectSpeed * dt;
+        const stride = state.player.sprinting ? 2.6 : 1.9;
+        if (state.player.moving && stepDistance > stride) { stepDistance = 0; audio.footstep(state.player.sprinting); }
+      } else {
+        const driving = state.coaster.boarded && (state.coaster.driverId === state.net.id || state.coaster.driverId == null);
+        const input = {
+          forward: state.keys.has('KeyW') || state.keys.has('ArrowUp'),
+          back: state.keys.has('KeyS') || state.keys.has('ArrowDown'),
+        };
+        const fr = cart.sync(dt, driving, input);
+        if (driving) {
+          coasterSendAcc += dt;
+          if (coasterSendAcc > 0.08) { coasterSendAcc = 0; net.sendCoaster(cart.getT(), cart.getSpeed()); }
+        }
+        rideCamera(fr, dt);
+        effectSpeed = fr.speed;
+      }
+    }
+
+    updateWind(dt, { base: 0.25, speed: effectSpeed });
+
+    lights.update(camera.position);
+    particles.update(dt, { playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
+    props.update(dt);
+    billboards.update(viewerPos());
+
+    audio.setWind(windState.strength * 0.6 + Math.min(effectSpeed, 34) * 0.02);
+    audio.maybeBird(dt);
+    audio.updateCoaster(dt, cart.getSpeed(), state.coaster.boarded);
+
+    hud.setCrosshair(state.pointerLocked && state.mode === MODE.ROAM);
+    updatePrompt();
+    hud.tickCaption(dt);
+    if (state.mode === MODE.COASTER) hud.setSpeed(cart.getSpeed() * 3.6, cart.getSpeed() / CONFIG.coaster.maxSpeed);
+    else hud.hideSpeed();
+
+    post.setSpeed(state.mode === MODE.COASTER ? cart.getSpeed() : 0);
+    net.update(dt);
+
+    listAcc += dt;
+    if (listAcc > 0.4) { listAcc = 0; refreshPlayerList(); }
+
+    post.composer.render();
+  }
+
+  window.addEventListener('resize', () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+    post.setSize(w, h);
+  });
+
+  // Debug hook (handy for testing / tinkering in the console).
+  if (typeof window !== 'undefined') {
+    window.__kim = { state, board, exitCoaster, cart, track, station, net, camera, scene, renderer, post };
+  }
+
+  requestAnimationFrame(loop);
+}
+
+main().catch((e) => {
+  console.error(e);
+  const el = document.getElementById('loadHint');
+  if (el) el.textContent = 'Failed to start: ' + (e?.message || e);
+});
