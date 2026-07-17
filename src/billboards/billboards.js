@@ -30,11 +30,37 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
     const groundY = heightAt(baseX, baseZ);
 
     const bg = new THREE.Group();
-    bg.position.set(baseX, groundY, baseZ);
+    // Position billboards at track level for better visibility
+    const trackY = fr.pos.y;
+    bg.position.set(baseX, trackY, baseZ);
     // face the track
-    bg.lookAt(fr.pos.x, groundY + 2.2, fr.pos.z);
+    bg.lookAt(fr.pos.x, trackY + 2.2, fr.pos.z);
 
     const W = 5.2, H = 3.6;
+
+    // Single support leg (track-style) - vertical, 90° to ground
+    // Added separately from billboard group to maintain vertical orientation
+    const legHeight = trackY - groundY;
+    if (legHeight > 0.5) { // Only add leg if there's significant gap
+      const footingMat = new THREE.MeshStandardMaterial({ color: 0x6b6258, roughness: 1, flatShading: true });
+
+      // Main support column (vertical, 90° to ground)
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, legHeight, 7), metal);
+      // Position leg at base center, vertical orientation
+      leg.position.set(baseX, groundY + legHeight / 2, baseZ);
+      leg.castShadow = true;
+      group.add(leg); // Add to main group, not billboard group, to keep it vertical
+
+      // Footing at base
+      const footing = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, 0.8), footingMat);
+      footing.position.set(baseX, groundY + 0.15, baseZ);
+      footing.castShadow = true;
+      group.add(footing);
+
+      // Add collision for the support leg
+      if (collision) collision.add(baseX, baseZ, 0.3);
+    }
+
     // posts
     for (const px of [-W / 2 + 0.3, W / 2 - 0.3]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, H + 0.6, 7), wood);
@@ -67,10 +93,10 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
     plaque.position.set(0, -0.05, 0.16); bg.add(plaque);
 
     group.add(bg);
-    if (collision) collision.add(baseX, baseZ, 2.4);
+    if (collision) collision.add(baseX, baseZ, 1.2);
     boards.push({
       group: bg, image, plaqueMat, imgMat,
-      worldCenter: new THREE.Vector3(baseX, groundY + H / 2 + 0.6, baseZ),
+      worldCenter: new THREE.Vector3(baseX, trackY + H / 2 + 0.6, baseZ),
       photo: ph, highlighted: false,
     });
   }
