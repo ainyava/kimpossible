@@ -18,6 +18,8 @@ export const CONFIG = {
     gravity: 22.0,
     radius: 0.45,
     maxFall: 40,
+    climbSpeed: 4.8,
+    ladderSlide: 1.8,
   },
 
   coaster: {
@@ -25,7 +27,7 @@ export const CONFIG = {
     speedScale: 0.016,     // converts m/s-ish throttle to curve-progress
     minSpeed: 1.2,
     maxSpeed: 34.0,
-    idleSpeed: 2.5,        // gentle crawl when no input at station
+    idleSpeed: 0.3,        // gentle crawl when no input at station
     throttle: 11.0,        // accel from W
     brake: 16.0,           // decel from S
     gravityBoost: 1.6,     // how strongly downhill adds speed

@@ -7,13 +7,29 @@ import { metalTexture, woodTexture } from '../utils/assets.js';
 
 const SEGS = 640;
 const RAIL_OFFSET = 0.62;
+const MIN_CLEARANCE = 4.0;
+const TRACK_CTRL = 96;
+const _worldUp = new THREE.Vector3(0, 1, 0);
+const _bin = new THREE.Vector3();
+const _up = new THREE.Vector3();
 
-export function createTrack(scene, { heightAt, collision }) {
-  const group = new THREE.Group();
-  group.name = 'coaster';
-  scene.add(group);
+function liftCurve(curve, heightAt) {
+  // Resample + clamp Y, then rebuild — CatmullRom can dip below control points between samples.
+  const DENSE = 512;
+  const samples = [];
+  for (let i = 0; i < DENSE; i++) {
+    const p = curve.getPointAt(i / DENSE);
+    const minY = heightAt(p.x, p.z) + MIN_CLEARANCE;
+    samples.push(new THREE.Vector3(p.x, Math.max(p.y, minY), p.z));
+  }
+  const ctrl = [];
+  for (let i = 0; i < TRACK_CTRL; i++) {
+    ctrl.push(samples[Math.floor((i / TRACK_CTRL) * DENSE)]);
+  }
+  return new THREE.CatmullRomCurve3(ctrl, true, 'catmullrom', 0.35);
+}
 
-  // Control points: a wandering loop with rolling hills that floats above the terrain.
+function buildCurve(heightAt) {
   const N = 16;
   const pts = [];
   for (let i = 0; i < N; i++) {
@@ -22,27 +38,40 @@ export function createTrack(scene, { heightAt, collision }) {
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r * 1.08 + 24;
     const baseY = heightAt(x, z);
-    const lift = 11 + Math.sin(a * 3) * 9 + Math.cos(a) * 7 + (i % 4 === 0 ? 6 : 0);
+    const lift = 14 + Math.sin(a * 3) * 8 + Math.cos(a) * 6 + (i % 4 === 0 ? 5 : 0);
     pts.push(new THREE.Vector3(x, baseY + lift, z));
   }
+  let curve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.35);
+  for (let i = 0; i < 5; i++) curve = liftCurve(curve, heightAt);
+  return curve;
+}
 
-  const curve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.5);
+function trackFrame(curve, heightAt, t) {
+  const tt = ((t % 1) + 1) % 1;
+  const pos = curve.getPointAt(tt);
+  const minY = heightAt(pos.x, pos.z) + MIN_CLEARANCE;
+  if (pos.y < minY) pos.y = minY;
+
+  const tan = curve.getTangentAt(tt).normalize();
+  _bin.crossVectors(tan, _worldUp);
+  if (_bin.lengthSq() < 1e-4) _bin.set(1, 0, 0);
+  _bin.normalize();
+  _up.crossVectors(_bin, tan).normalize();
+  return { pos: pos.clone(), tan: tan.clone(), bin: _bin.clone(), up: _up.clone() };
+}
+
+export function createTrack(scene, { heightAt, collision }) {
+  const group = new THREE.Group();
+  group.name = 'coaster';
+  scene.add(group);
+
+  // Control points: a wandering loop with rolling hills that floats above the terrain.
+  const curve = buildCurve(heightAt);
   const length = curve.getLength();
-  const frames = curve.computeFrenetFrames(SEGS, true);
-  const { normals, binormals } = frames;
 
-  // Frame sampling at arbitrary t in [0,1].
+  // Frame sampling at arbitrary t in [0,1] — world-up aligned so the cart never twists/flips.
   function frameAt(t) {
-    const tt = ((t % 1) + 1) % 1;
-    const f = tt * SEGS;
-    const i0 = Math.floor(f) % SEGS;
-    const i1 = (i0 + 1) % SEGS;
-    const k = f - Math.floor(f);
-    const pos = curve.getPointAt(tt);
-    const tan = curve.getTangentAt(tt).normalize();
-    const bin = new THREE.Vector3().lerpVectors(binormals[i0], binormals[i1], k).normalize();
-    const up = new THREE.Vector3().crossVectors(tan, bin).normalize();
-    return { pos: pos.clone(), tan: tan.clone(), bin: bin.clone(), up: up.clone() };
+    return trackFrame(curve, heightAt, t);
   }
 
   // ---- Rails (two tubes offset along the binormal) ----
@@ -57,8 +86,8 @@ export function createTrack(scene, { heightAt, collision }) {
     railL.push(pos.clone().add(off));
     railR.push(pos.clone().sub(off));
   }
-  const railLGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railL, true), SEGS, 0.085, 8, true);
-  const railRGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railR, true), SEGS, 0.085, 8, true);
+  const railLGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railL, true, 'catmullrom', 0.35), SEGS, 0.085, 8, true);
+  const railRGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railR, true, 'catmullrom', 0.35), SEGS, 0.085, 8, true);
   const railLMesh = new THREE.Mesh(railLGeo, railMat);
   const railRMesh = new THREE.Mesh(railRGeo, railMat);
   railLMesh.castShadow = railRMesh.castShadow = true;
@@ -133,7 +162,7 @@ export function createTrack(scene, { heightAt, collision }) {
     curve,
     length,
     segs: SEGS,
-    start: pts[0].clone(),
+    start: trackFrame(curve, heightAt, 0).pos,
     frameAt,
     nearTrack,
     distanceToTrack,

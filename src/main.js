@@ -92,7 +92,7 @@ async function main() {
 
   loading.set(0.9, 'Tuning controls & connecting…');
   await tick();
-  const controller = createController(camera, { heightAt, collision });
+  const controller = createController(camera, { heightAt, collision, station });
 
   // OutputPass handles tone mapping once at the end — skip per-material tonemapping in RenderPass.
   scene.traverse((obj) => {
@@ -144,6 +144,12 @@ async function main() {
   }
 
   function board() {
+    const onDeck = station.surfaces.onDeck(state.player.pos.x, state.player.pos.z) &&
+      state.player.pos.y >= station.deckTop - 0.35;
+    if (!onDeck) {
+      hud.toast('Climb the ladder to the boarding platform first.');
+      return;
+    }
     setMode(MODE.COASTER);
     state.coaster.boarded = true;
     state.coaster.camYaw = 0;
@@ -167,8 +173,7 @@ async function main() {
     setMode(MODE.ROAM);
     state.coaster.boarded = false;
     const fr = track.frameAt(cart.getT());
-    const gx = fr.pos.x, gz = fr.pos.z;
-    state.player.pos.set(gx, heightAt(gx, gz), gz);
+    state.player.pos.set(station.exitPoint.x, station.exitPoint.y, station.exitPoint.z);
     state.player.vel.set(0, 0, 0);
     camera.up.set(0, 1, 0);
     hud.toast('Safely back on the ground.');
@@ -205,31 +210,46 @@ async function main() {
   let coasterSendAcc = 0;
   let listAcc = 0;
   const viewer = new THREE.Vector3();
+  const rideSeat = new THREE.Vector3();
+  const rideLook = new THREE.Vector3();
+  const rideFwd = new THREE.Vector3();
 
   function viewerPos() { return viewer.copy(camera.position); }
 
   function updatePrompt() {
     if (state.mode === MODE.ROAM) {
-      const dz = Math.hypot(
-        state.player.pos.x - station.boardZone.center.x,
-        state.player.pos.z - station.boardZone.center.z
-      );
-      hud.setPrompt(dz < station.boardZone.radius ? 'Press <b>E</b> to ride the coaster' : null);
+      const dx = state.player.pos.x - station.boardZone.center.x;
+      const dz = state.player.pos.z - station.boardZone.center.z;
+      const dist = Math.hypot(dx, dz);
+      const onDeck = station.surfaces.onDeck(state.player.pos.x, state.player.pos.z) &&
+        state.player.pos.y >= station.deckTop - 0.35;
+      if (onDeck && dist < station.boardZone.radius) {
+        hud.setPrompt('Press <b>E</b> to ride the coaster');
+      } else if (station.surfaces.nearLadder(state.player.pos.x, state.player.pos.z) && !onDeck) {
+        hud.setPrompt('Press <b>W</b> to climb the ladder');
+      } else if (dist < station.boardZone.radius) {
+        hud.setPrompt('Climb the ladder to the platform · then press <b>E</b> to ride');
+      } else {
+        hud.setPrompt(null);
+      }
     } else {
       hud.setPrompt('<b>W</b>/<b>↑</b> throttle · <b>S</b>/<b>↓</b> brake · <b>E</b> to get off');
     }
   }
 
   function rideCamera(fr, dt) {
-    const seat = fr.pos.clone()
+    rideSeat.copy(fr.pos)
       .addScaledVector(fr.up, CONFIG.coaster.cartHeight)
-      .addScaledVector(fr.tan, -0.5);
-    camera.position.copy(seat);
-    const fwd = fr.tan.clone().applyAxisAngle(fr.up, state.coaster.camYaw);
+      .addScaledVector(fr.tan, 0.2);
+    camera.position.copy(rideSeat);
     camera.up.copy(fr.up);
-    camera.lookAt(seat.clone().add(fwd));
-    camera.rotateX(state.coaster.camPitch);
-    camera.rotateZ(-fr.lean * 0.6);
+
+    rideFwd.copy(fr.tan).applyAxisAngle(fr.up, state.coaster.camYaw);
+    rideLook.copy(rideSeat).add(rideFwd);
+    camera.lookAt(rideLook);
+    camera.rotateOnWorldAxis(fr.bin, state.coaster.camPitch);
+    camera.rotateOnWorldAxis(fr.tan, -fr.lean * 0.35);
+
     const targetFov = 72 + clamp(fr.speed / CONFIG.coaster.maxSpeed, 0, 1) * 20;
     camera.fov = damp(camera.fov, targetFov, 4, dt);
     camera.updateProjectionMatrix();

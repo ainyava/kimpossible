@@ -46,7 +46,7 @@ export function createCart(track) {
     const leanTarget = clamp(curvature * speed * 0.012 * sign, -0.5, 0.5);
     lean = damp(lean, leanTarget, 6, dt);
 
-    // Place the cart: basis (right=bin, up=up, forward=tan), slight vertical bob.
+    // Place the cart: basis (right=bin, up=up, +Z=nose direction along tan), slight vertical bob.
     bx.copy(fr.bin); by.copy(fr.up); bz.copy(fr.tan);
     const bob = Math.sin(performance.now() * 0.02) * 0.015;
     const pos = fr.pos.clone().addScaledVector(fr.up, 0.35 + bob);

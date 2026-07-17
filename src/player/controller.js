@@ -11,7 +11,7 @@ const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _desired = new THREE.Vector3();
 
-export function createController(camera, { heightAt, collision }) {
+export function createController(camera, { heightAt, collision, station }) {
   const dom = document.body;
   const P = CONFIG.player;
 
@@ -55,6 +55,8 @@ export function createController(camera, { heightAt, collision }) {
     camera.rotation.set(state.player.pitch, state.player.yaw, 0, 'YXZ');
 
     const k = state.keys;
+    const p = state.player.pos;
+    const vel = state.player.vel;
     const fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     const strafe = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
 
@@ -70,19 +72,37 @@ export function createController(camera, { heightAt, collision }) {
     const moving = _desired.lengthSq() > 0.0001;
     if (moving) _desired.normalize().multiplyScalar(speed);
 
-    const vel = state.player.vel;
     const accel = state.player.onGround ? P.accel : P.airAccel;
     vel.x = dampTo(vel.x, _desired.x, accel, dt);
     vel.z = dampTo(vel.z, _desired.z, accel, dt);
     state.player.moving = moving && state.player.onGround;
 
-    // gravity + jump
-    if (state.player.onGround && k.has('Space')) vel.y = P.jumpSpeed;
-    vel.y -= P.gravity * dt;
-    vel.y = Math.max(vel.y, -P.maxFall);
+    // gravity + jump (disabled while climbing ladder)
+    const onLadder = station?.surfaces?.onLadder(p.x, p.z, p.y) ?? false;
+    const climbing = onLadder && (k.has('KeyW') || k.has('KeyS') || k.has('ArrowUp') || k.has('ArrowDown'));
+    state.player.climbing = climbing;
+
+    if (climbing) {
+      const up = k.has('KeyW') || k.has('ArrowUp');
+      const down = k.has('KeyS') || k.has('ArrowDown');
+      if (up && !down) vel.y = P.climbSpeed;
+      else if (down && !up) vel.y = -P.climbSpeed;
+      else vel.y = -P.ladderSlide;
+      // keep the player centered on the ladder rails
+      const lad = station.surfaces.ladder;
+      p.x += (lad.x - p.x) * Math.min(1, 10 * dt);
+      vel.x *= 0.25;
+      vel.z *= 0.25;
+    } else if (state.player.onGround && k.has('Space')) {
+      vel.y = P.jumpSpeed;
+    }
+
+    if (!climbing) {
+      vel.y -= P.gravity * dt;
+      vel.y = Math.max(vel.y, -P.maxFall);
+    }
 
     // integrate (xz), with water/edge keep-out + static object collision
-    const p = state.player.pos;
     const canWalk = (x, z) =>
       heightAt(x, z) > CONFIG.world.waterLevel - 0.4 &&
       Math.abs(x) < CONFIG.world.size - 6 &&
@@ -110,7 +130,11 @@ export function createController(camera, { heightAt, collision }) {
     }
     p.y += vel.y * dt;
 
-    const groundY = heightAt(p.x, p.z);
+    let groundY = station?.surfaces?.supportY(p.x, p.z) ?? heightAt(p.x, p.z);
+    if (onLadder) {
+      const top = station.surfaces.ladder.topY;
+      if (p.y >= top - 0.2) groundY = Math.max(groundY, top);
+    }
     if (p.y <= groundY) { p.y = groundY; vel.y = 0; state.player.onGround = true; }
     else state.player.onGround = false;
 

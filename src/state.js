@@ -18,6 +18,7 @@ export const state = {
     yaw: 0,
     pitch: 0,
     onGround: true,
+    climbing: false,
     sprinting: false,
     moving: false,
     color: '#7cf0c0',

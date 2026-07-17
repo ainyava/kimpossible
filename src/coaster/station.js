@@ -1,8 +1,12 @@
 // The coaster boarding station: an elevated wooden platform at the track's start point,
-// with stairs, railings, a roof and a sign. Provides the boarding zone used by the controller.
+// with a climbable ladder, railings, a roof and a sign.
 import * as THREE from 'three';
 import { woodTexture, metalTexture } from '../utils/assets.js';
 import { canvasTexture } from '../utils/assets.js';
+
+function inRect(x, z, cx, cz, halfW, halfD) {
+  return Math.abs(x - cx) <= halfW && Math.abs(z - cz) <= halfD;
+}
 
 export function createStation(scene, { track, heightAt, collision }) {
   const group = new THREE.Group();
@@ -12,6 +16,7 @@ export function createStation(scene, { track, heightAt, collision }) {
   const start = track.start.clone();
   const groundY = heightAt(start.x, start.z);
   const deckY = start.y - 0.3; // platform top just below the cart
+  const deckTop = deckY + 0.2;
 
   const wood = new THREE.MeshStandardMaterial({ map: woodTexture('#6b4a2b', 3), roughness: 0.85 });
   const post = new THREE.MeshStandardMaterial({ map: woodTexture('#4a3220', 1), roughness: 0.9 });
@@ -38,8 +43,7 @@ export function createStation(scene, { track, heightAt, collision }) {
   roofMesh.rotation.y = Math.PI / 4;
   roofMesh.castShadow = true; group.add(roofMesh);
 
-  // railings (with a gap facing -X for the stairs)
-  const railMat = post;
+  // railings (gap on -X side for the ladder)
   const railH = 1.0;
   const segs = [
     { from: [-HALF, -HALF], to: [HALF, -HALF] },
@@ -52,26 +56,31 @@ export function createStation(scene, { track, heightAt, collision }) {
     const ax = start.x + s.from[0], az = start.z + s.from[1];
     const bx = start.x + s.to[0], bz = start.z + s.to[1];
     const len = Math.hypot(bx - ax, bz - az);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, railH, len), railMat);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, railH, len), post);
     rail.position.set((ax + bx) / 2, deckY + railH / 2 + 0.2, (az + bz) / 2);
     rail.rotation.y = Math.atan2(bx - ax, bz - az);
     rail.castShadow = true; group.add(rail);
-    // top cap rail
     const top = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, len), wood);
     top.position.set((ax + bx) / 2, deckY + railH + 0.25, (az + bz) / 2);
     top.rotation.y = rail.rotation.y; group.add(top);
   }
 
-  // stairs down to the ground (facing -X)
-  const steps = 8;
-  const stepGeo = new THREE.BoxGeometry(1.6, 0.16, 0.4);
-  const totalDrop = deckY - groundY;
-  for (let i = 0; i < steps; i++) {
-    const step = new THREE.Mesh(stepGeo, wood);
-    const f = i / (steps - 1);
-    step.position.set(start.x - HALF - 0.8 - i * 0.42, groundY + totalDrop * (1 - f), start.z);
-    step.castShadow = step.receiveShadow = true;
-    group.add(step);
+  // climbable ladder against the -X platform edge
+  const ladderX = start.x - HALF - 0.12;
+  const ladderZ = start.z;
+  const ladderHeight = deckTop - groundY;
+  const ladderMat = metal;
+  for (const side of [-0.34, 0.34]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, ladderHeight, 0.07), ladderMat);
+    rail.position.set(ladderX, groundY + ladderHeight / 2, ladderZ + side);
+    rail.castShadow = true;
+    group.add(rail);
+  }
+  const rungCount = Math.max(2, Math.floor(ladderHeight / 0.42));
+  for (let i = 0; i <= rungCount; i++) {
+    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.72), ladderMat);
+    rung.position.set(ladderX, groundY + (i / rungCount) * ladderHeight, ladderZ);
+    group.add(rung);
   }
 
   // sign
@@ -91,22 +100,61 @@ export function createStation(scene, { track, heightAt, collision }) {
   beam.position.set(start.x, deckY + 1.4, start.z + HALF + 0.5); group.add(beam);
 
   if (collision) {
+    // Corner posts only — leave ladder approach open.
     for (const sx of [-HALF, HALF]) for (const sz of [-HALF, HALF]) {
       collision.add(start.x + sx, start.z + sz, 0.45);
     }
-    // stairs footprint
-    for (let i = 0; i < steps; i++) {
-      collision.add(start.x - HALF - 0.8 - i * 0.42, start.z, 0.85);
-    }
   }
 
-  // Boarding zone (generous: anywhere near the platform, ground or deck).
+  const deckBounds = {
+    minX: start.x - HALF + 0.15,
+    maxX: start.x + HALF - 0.15,
+    minZ: start.z - HALF + 0.15,
+    maxZ: start.z + HALF - 0.15,
+  };
+
+  const ladder = {
+    x: ladderX,
+    z: ladderZ,
+    halfW: 0.42,
+    halfD: 0.55,
+    bottomY: groundY,
+    topY: deckTop,
+  };
+
+  const surfaces = {
+    deckTop,
+    deckBounds,
+    ladder,
+
+    onDeck(x, z) {
+      return x >= deckBounds.minX && x <= deckBounds.maxX &&
+        z >= deckBounds.minZ && z <= deckBounds.maxZ;
+    },
+
+    onLadder(x, z, y) {
+      if (!inRect(x, z, ladder.x, ladder.z, ladder.halfD, ladder.halfW)) return false;
+      return y >= ladder.bottomY - 0.5 && y <= ladder.topY + 0.35;
+    },
+
+    nearLadder(x, z) {
+      return inRect(x, z, ladder.x, ladder.z, ladder.halfD + 0.8, ladder.halfW + 0.6);
+    },
+
+    supportY(x, z) {
+      let y = heightAt(x, z);
+      if (surfaces.onDeck(x, z)) y = Math.max(y, deckTop);
+      return y;
+    },
+  };
+
   const boardZone = {
     center: new THREE.Vector3(start.x, 0, start.z),
     radius: 8.5,
+    deckOnly: false,
   };
-  // Where the player is dropped on exit (on the ground near the stairs).
+
   const exitPoint = new THREE.Vector3(start.x - HALF - 0.8, groundY, start.z);
 
-  return { group, start, deckY, boardZone, exitPoint };
+  return { group, start, deckY, deckTop, boardZone, exitPoint, surfaces };
 }
