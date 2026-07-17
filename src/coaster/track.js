@@ -47,7 +47,7 @@ export function createTrack(scene, { heightAt }) {
 
   // ---- Rails (two tubes offset along the binormal) ----
   const railMat = new THREE.MeshStandardMaterial({
-    map: metalTexture(8), roughness: 0.32, metalness: 0.85, envMapIntensity: 1.0, color: 0xb8c0c8,
+    map: metalTexture(8), roughness: 0.45, metalness: 0.75, envMapIntensity: 0.45, color: 0xb8c0c8,
   });
   const railL = [], railR = [];
   for (let i = 0; i <= SEGS; i++) {

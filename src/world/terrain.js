@@ -66,7 +66,7 @@ export function createTerrain(scene) {
     normalMap: normal,
     roughness: 0.96,
     metalness: 0.0,
-    envMapIntensity: 0.5,
+    envMapIntensity: 0.22,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;

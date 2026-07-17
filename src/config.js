@@ -45,17 +45,24 @@ export const CONFIG = {
     shadowMapSize: 2048,
     fogNear: 60,
     fogFar: 460,
+    toneMappingExposure: 0.62,
+    environmentIntensity: 0.35,
   },
 
-  // Saturated warm-afternoon palette (sky + fog share these). Fog kept muted so the horizon
-  // doesn't bleach into white when mixed with the atmospheric dome.
+  // Warm-afternoon palette. Colors kept muted so the sky dome + IBL don't wash out to white.
   sky: {
-    top: '#2f6fc4',
-    mid: '#8fbce0',
-    horizon: '#e8c994',
-    sun: '#ffd0a0',
-    fog: '#b8b49a',
-    ground: '#4f7a40',
+    top: '#2a5a9e',
+    mid: '#6a9ec4',
+    horizon: '#c4a870',
+    sun: '#e8a860',
+    fog: '#9a9688',
+    ground: '#3d6234',
+  },
+
+  lighting: {
+    sunIntensity: 1.45,
+    hemiIntensity: 0.38,
+    ambientIntensity: 0.08,
   },
 };
 

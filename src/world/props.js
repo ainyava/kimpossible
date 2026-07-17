@@ -15,11 +15,11 @@ export function createProps(scene, { heightAt }) {
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0x2d6680,
-    roughness: 0.1,
-    metalness: 0.25,
+    roughness: 0.35,
+    metalness: 0.1,
     transparent: true,
     opacity: 0.88,
-    envMapIntensity: 1.1,
+    envMapIntensity: 0.45,
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.position.y = WATER;
@@ -35,7 +35,7 @@ export function createProps(scene, { heightAt }) {
       '#include <roughnessmap_fragment>',
       `#include <roughnessmap_fragment>
        float r = sin(uTime*0.6 + vViewPosition.x*0.05 + vViewPosition.z*0.05)*0.5+0.5;
-       roughnessFactor = mix(roughnessFactor, 0.05, r*0.35);`
+       roughnessFactor = mix(roughnessFactor, 0.15, r*0.2);`
     );
   };
 
@@ -48,7 +48,7 @@ export function createProps(scene, { heightAt }) {
 
   // ---- Path lanterns from spawn toward the station (origin) ----
   const lanternMat = new THREE.MeshStandardMaterial({ color: 0x2a2118, roughness: 0.8 });
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0xffd98a, emissive: 0xffb347, emissiveIntensity: 2.4, roughness: 0.4 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xffd98a, emissive: 0xffb347, emissiveIntensity: 1.2, roughness: 0.6 });
   for (let i = 1; i <= 5; i++) {
     const z = -14 + i * 3.2;
     for (const sx of [-2.6, 2.6]) {
@@ -74,7 +74,7 @@ export function createProps(scene, { heightAt }) {
   // ---- Campfire ring (particles added in effects) ----
   const campfire = new THREE.Group();
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x807d75, roughness: 1, flatShading: true });
-  const logMat = new THREE.MeshStandardMaterial({ color: 0x3a2414, roughness: 0.9, emissive: 0x5a1f00, emissiveIntensity: 0.6 });
+  const logMat = new THREE.MeshStandardMaterial({ color: 0x3a2414, roughness: 0.9, emissive: 0x5a1f00, emissiveIntensity: 0.3 });
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
     const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4, 0), stoneMat);
@@ -89,7 +89,7 @@ export function createProps(scene, { heightAt }) {
     campfire.add(log);
   }
   campfire.position.set(10, heightAt(10, 8), 8);
-  const fireLight = new THREE.PointLight(0xff7a2a, 8, 18, 2);
+  const fireLight = new THREE.PointLight(0xff7a2a, 4.5, 16, 2);
   fireLight.position.set(10, heightAt(10, 8) + 1, 8);
   campfire.userData.fireLight = fireLight;
   campfire.userData.firePos = campfire.position.clone();
@@ -102,7 +102,7 @@ export function createProps(scene, { heightAt }) {
     water,
     update(dt) {
       if (waterMat.userData.shader) waterMat.userData.shader.uniforms.uTime.value += dt;
-      if (fireLight) fireLight.intensity = 7 + Math.sin(performance.now() * 0.02) * 2 + Math.random() * 1.5;
+      if (fireLight) fireLight.intensity = 3.5 + Math.sin(performance.now() * 0.02) * 1.2 + Math.random() * 0.8;
     },
   };
 }

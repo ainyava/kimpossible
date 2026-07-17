@@ -36,14 +36,14 @@ export function createForest(scene, { heightAt, isBlocked }) {
     map: barkTexture(2),
     roughness: 0.92,
     metalness: 0.0,
-    envMapIntensity: 0.4,
+    envMapIntensity: 0.18,
   });
   const canopyMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.82,
+    roughness: 0.88,
     metalness: 0.0,
     flatShading: true,
-    envMapIntensity: 0.5,
+    envMapIntensity: 0.2,
   });
 
   const TREE_COUNT = 1700;

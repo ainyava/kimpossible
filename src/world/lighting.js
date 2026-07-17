@@ -3,19 +3,20 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 
 export function createLighting(scene, sunDir) {
-  const { sky: skyCfg } = CONFIG;
+  const { sky: skyCfg, lighting: lightCfg } = CONFIG;
 
-  // Hemisphere fill: sky color from above, warm ground bounce from below.
-  const hemi = new THREE.HemisphereLight(skyCfg.horizon, skyCfg.ground, 0.6);
+  // Hemisphere fill: cool sky from above, warm ground bounce from below.
+  // Use mid-sky blue (not the bright horizon tint) to avoid a milky yellow wash.
+  const hemi = new THREE.HemisphereLight(skyCfg.mid, skyCfg.ground, lightCfg.hemiIntensity);
   hemi.position.set(0, 50, 0);
   scene.add(hemi);
 
   // Low ambient so shadows aren't pitch black.
-  const ambient = new THREE.AmbientLight(0xbfd4e6, 0.1);
+  const ambient = new THREE.AmbientLight(0x9ab0c0, lightCfg.ambientIntensity);
   scene.add(ambient);
 
   // Sun.
-  const sun = new THREE.DirectionalLight(new THREE.Color(skyCfg.sun), 2.2);
+  const sun = new THREE.DirectionalLight(new THREE.Color(skyCfg.sun), lightCfg.sunIntensity);
   sun.position.copy(sunDir).multiplyScalar(120);
   scene.add(sun);
   scene.add(sun.target);

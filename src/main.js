@@ -39,8 +39,7 @@ async function main() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.VSMShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  // Slightly lower exposure keeps the sun/sky from crushing to pure white.
-  renderer.toneMappingExposure = 0.8;
+  renderer.toneMappingExposure = CONFIG.render.toneMappingExposure;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();

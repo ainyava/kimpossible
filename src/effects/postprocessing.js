@@ -12,7 +12,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    saturation: { value: 1.28 },
+    saturation: { value: 1.1 },
     offset: { value: 1.05 },
     darkness: { value: 0.92 },
   },
@@ -40,7 +40,7 @@ export function createPostprocessing(renderer, scene, camera) {
   composer.addPass(new RenderPass(scene, camera));
 
   // Gentle bloom — very high threshold so sky/sun haze doesn't bloom into white blobs.
-  const bloom = new UnrealBloomPass(size.clone(), 0.16, 0.45, 0.96);
+  const bloom = new UnrealBloomPass(size.clone(), 0.1, 0.4, 0.98);
   composer.addPass(bloom);
 
   composer.addPass(new ShaderPass(GradeShader));
@@ -52,6 +52,6 @@ export function createPostprocessing(renderer, scene, camera) {
     bloom,
     setSize(w, h) { composer.setSize(w, h); bloom.setSize(w, h); },
     // small bloom kick with coaster speed for a sense of velocity
-    setSpeed(speed) { bloom.strength = 0.14 + Math.min(speed, 34) / 34 * 0.22; },
+    setSpeed(speed) { bloom.strength = 0.08 + Math.min(speed, 34) / 34 * 0.14; },
   };
 }

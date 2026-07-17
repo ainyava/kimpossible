@@ -80,7 +80,7 @@ function buildCart() {
   const trim = new THREE.MeshStandardMaterial({ map: metalTexture(2), roughness: 0.35, metalness: 0.85, color: 0xc9402a });
   const seat = new THREE.MeshStandardMaterial({ color: 0x6b2418, roughness: 0.8 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1c1c1f, roughness: 0.6, metalness: 0.4 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xf4c95d, roughness: 0.3, metalness: 0.7, emissive: 0x3a2a00, emissiveIntensity: 0.4 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xf4c95d, roughness: 0.5, metalness: 0.55, emissive: 0x3a2a00, emissiveIntensity: 0.15 });
 
   // chassis
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 2.4), wood);
@@ -114,7 +114,7 @@ function buildCart() {
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.8, 8), trim);
   nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.7, 1.5); g.add(nose);
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10),
-    new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffcf80, emissiveIntensity: 3 }));
+    new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffcf80, emissiveIntensity: 1.2 }));
   lamp.position.set(0, 0.7, 1.86); g.add(lamp);
   // wheels (decorative, hugging the rails)
   const wheelGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.12, 10);
