@@ -129,9 +129,9 @@ export function groundTextures(repeat = 48, seed = 7) {
   const hc = heightCanvas(size, seed);
   const map = canvasTexture(size, size, (ctx, w, h) => {
     const H = hc.getContext('2d').getImageData(0, 0, w, h).data;
-    const grass = hexToRgb('#4f6b39'), grass2 = hexToRgb('#6f8a4c');
-    const dirt = hexToRgb('#6b5436'), dirt2 = hexToRgb('#8a6f47');
-    const rock = hexToRgb('#7d7a72');
+    const grass = hexToRgb('#3f7a2e'), grass2 = hexToRgb('#62a83c');
+    const dirt = hexToRgb('#7a5a2c'), dirt2 = hexToRgb('#9a7a3a');
+    const rock = hexToRgb('#807d75');
     const img = ctx.createImageData(w, h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {

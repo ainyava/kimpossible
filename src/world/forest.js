@@ -54,7 +54,7 @@ export function createForest(scene, { heightAt, isBlocked }) {
 
   const dummy = new THREE.Object3D();
   const canopyColor = new THREE.Color();
-  const greens = ['#3f6b2e', '#4d7a39', '#5a8a44', '#356027', '#6f9a4f', '#436e30'];
+  const greens = ['#2f7d2a', '#3d9a33', '#52b03a', '#286b22', '#62bf4a', '#347d26'];
 
   let placed = 0, attempts = 0;
   while (placed < TREE_COUNT && attempts < TREE_COUNT * 14) {

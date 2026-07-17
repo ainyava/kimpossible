@@ -6,16 +6,16 @@ export function createLighting(scene, sunDir) {
   const { sky: skyCfg } = CONFIG;
 
   // Hemisphere fill: sky color from above, warm ground bounce from below.
-  const hemi = new THREE.HemisphereLight(skyCfg.horizon, skyCfg.ground, 0.85);
+  const hemi = new THREE.HemisphereLight(skyCfg.horizon, skyCfg.ground, 0.6);
   hemi.position.set(0, 50, 0);
   scene.add(hemi);
 
   // Low ambient so shadows aren't pitch black.
-  const ambient = new THREE.AmbientLight(0xbfd4e6, 0.18);
+  const ambient = new THREE.AmbientLight(0xbfd4e6, 0.1);
   scene.add(ambient);
 
   // Sun.
-  const sun = new THREE.DirectionalLight(new THREE.Color(skyCfg.sun), 3.1);
+  const sun = new THREE.DirectionalLight(new THREE.Color(skyCfg.sun), 2.2);
   sun.position.copy(sunDir).multiplyScalar(120);
   scene.add(sun);
   scene.add(sun.target);

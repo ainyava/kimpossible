@@ -47,14 +47,15 @@ export const CONFIG = {
     fogFar: 460,
   },
 
-  // Polyhaven-style warm afternoon palette. Fog + sky share these.
+  // Saturated warm-afternoon palette (sky + fog share these). Fog kept muted so the horizon
+  // doesn't bleach into white when mixed with the atmospheric dome.
   sky: {
-    top: '#3f74b8',
-    mid: '#9fc4e0',
-    horizon: '#e9d9b8',
-    sun: '#fff3d6',
-    fog: '#cdd9d2',
-    ground: '#5d7b4f',
+    top: '#2f6fc4',
+    mid: '#8fbce0',
+    horizon: '#e8c994',
+    sun: '#ffd0a0',
+    fog: '#b8b49a',
+    ground: '#4f7a40',
   },
 };
 
