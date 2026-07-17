@@ -8,7 +8,7 @@ import { metalTexture, woodTexture } from '../utils/assets.js';
 const SEGS = 640;
 const RAIL_OFFSET = 0.62;
 
-export function createTrack(scene, { heightAt }) {
+export function createTrack(scene, { heightAt, collision }) {
   const group = new THREE.Group();
   group.name = 'coaster';
   scene.add(group);
@@ -104,6 +104,7 @@ export function createTrack(scene, { heightAt }) {
     footing.castShadow = true;
     group.add(col, footing);
     supports.push(col);
+    if (collision) collision.add(fr.pos.x, fr.pos.z, 0.55);
   }
 
   // ---- Sampled XZ polyline for fast distance queries (forest scatter, etc.) ----

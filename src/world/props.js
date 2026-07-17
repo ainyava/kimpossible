@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { canvasTexture } from '../utils/assets.js';
 
-export function createProps(scene, { heightAt }) {
+export function createProps(scene, { heightAt, collision }) {
   const group = new THREE.Group();
   group.name = 'props';
   scene.add(group);
@@ -45,6 +45,10 @@ export function createProps(scene, { heightAt }) {
   arch.position.copy(spawn);
   arch.position.y = heightAt(spawn.x, spawn.z);
   group.add(arch);
+  if (collision) {
+    collision.add(spawn.x - 3, spawn.z, 0.55);
+    collision.add(spawn.x + 3, spawn.z, 0.55);
+  }
 
   // ---- Path lanterns from spawn toward the station (origin) ----
   const lanternMat = new THREE.MeshStandardMaterial({ color: 0x2a2118, roughness: 0.8 });
@@ -58,6 +62,7 @@ export function createProps(scene, { heightAt }) {
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), lampMat);
       lamp.position.set(sx, heightAt(sx, z) + 3.5, z);
       group.add(pole, lamp);
+      if (collision) collision.add(sx, z, 0.22);
     }
   }
 
@@ -69,6 +74,7 @@ export function createProps(scene, { heightAt }) {
     bench.rotation.y = ry;
     bench.castShadow = true;
     group.add(bench);
+    if (collision) collision.add(bx, bz, 1.25);
   }
 
   // ---- Campfire ring (particles added in effects) ----
@@ -94,6 +100,7 @@ export function createProps(scene, { heightAt }) {
   campfire.userData.fireLight = fireLight;
   campfire.userData.firePos = campfire.position.clone();
   group.add(campfire, fireLight);
+  if (collision) collision.add(10, 8, 1.15);
 
   return {
     group,

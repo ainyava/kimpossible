@@ -10,7 +10,7 @@ import { CONFIG } from '../config.js';
 
 const WATER = CONFIG.world.waterLevel;
 
-export function createForest(scene, { heightAt, isBlocked }) {
+export function createForest(scene, { heightAt, isBlocked, collision }) {
   const rng = mulberry32(CONFIG.world.seed ^ 0x9e37);
   const group = new THREE.Group();
   group.name = 'forest';
@@ -82,6 +82,7 @@ export function createForest(scene, { heightAt, isBlocked }) {
     canopyColor.set(greens[(rng() * greens.length) | 0]);
     canopyColor.offsetHSL(0, (rng() - 0.5) * 0.1, (rng() - 0.5) * 0.12);
     canopies.setColorAt(placed, canopyColor);
+    if (collision) collision.add(x, z, 0.45 + scale * 0.35);
     placed++;
   }
   trunks.count = canopies.count = placed;
@@ -109,6 +110,7 @@ export function createForest(scene, { heightAt, isBlocked }) {
     dummy.scale.set(s, s * (0.6 + rng() * 0.5), s);
     dummy.updateMatrix();
     rocks.setMatrixAt(rplaced++, dummy.matrix);
+    if (collision) collision.add(x, z, 0.35 + s * 0.45);
   }
   rocks.count = rplaced;
   rocks.instanceMatrix.needsUpdate = true;

@@ -11,7 +11,7 @@ const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _desired = new THREE.Vector3();
 
-export function createController(camera, { heightAt }) {
+export function createController(camera, { heightAt, collision }) {
   const dom = document.body;
   const P = CONFIG.player;
 
@@ -81,15 +81,32 @@ export function createController(camera, { heightAt }) {
     vel.y -= P.gravity * dt;
     vel.y = Math.max(vel.y, -P.maxFall);
 
-    // integrate (xz), with water/edge keep-out
+    // integrate (xz), with water/edge keep-out + static object collision
     const p = state.player.pos;
-    const nx = p.x + vel.x * dt;
-    const nz = p.z + vel.z * dt;
-    const tNx = heightAt(nx, nz);
-    if (tNx > CONFIG.world.waterLevel - 0.4 && Math.abs(nx) < CONFIG.world.size - 6 && Math.abs(nz) < CONFIG.world.size - 6) {
-      p.x = nx; p.z = nz;
+    const canWalk = (x, z) =>
+      heightAt(x, z) > CONFIG.world.waterLevel - 0.4 &&
+      Math.abs(x) < CONFIG.world.size - 6 &&
+      Math.abs(z) < CONFIG.world.size - 6;
+
+    if (collision) {
+      const dx = vel.x * dt;
+      if (canWalk(p.x + dx, p.z)) {
+        p.x += dx;
+        collision.resolve(p, P.radius);
+        if (!canWalk(p.x, p.z)) { p.x -= dx; vel.x = 0; }
+      } else vel.x = 0;
+
+      const dz = vel.z * dt;
+      if (canWalk(p.x, p.z + dz)) {
+        p.z += dz;
+        collision.resolve(p, P.radius);
+        if (!canWalk(p.x, p.z)) { p.z -= dz; vel.z = 0; }
+      } else vel.z = 0;
     } else {
-      vel.x = 0; vel.z = 0;
+      const nx = p.x + vel.x * dt;
+      const nz = p.z + vel.z * dt;
+      if (canWalk(nx, nz)) { p.x = nx; p.z = nz; }
+      else { vel.x = 0; vel.z = 0; }
     }
     p.y += vel.y * dt;
 

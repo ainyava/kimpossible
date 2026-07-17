@@ -7,7 +7,7 @@ import { woodTexture, metalTexture, canvasTexture } from '../utils/assets.js';
 
 const CAPTION_RANGE = 26;
 
-export async function createBillboards(scene, { track, heightAt, onCaption }) {
+export async function createBillboards(scene, { track, heightAt, onCaption, collision }) {
   const group = new THREE.Group();
   group.name = 'billboards';
   scene.add(group);
@@ -67,6 +67,7 @@ export async function createBillboards(scene, { track, heightAt, onCaption }) {
     plaque.position.set(0, -0.05, 0.16); bg.add(plaque);
 
     group.add(bg);
+    if (collision) collision.add(baseX, baseZ, 2.4);
     boards.push({
       group: bg, image, plaqueMat, imgMat,
       worldCenter: new THREE.Vector3(baseX, groundY + H / 2 + 0.6, baseZ),

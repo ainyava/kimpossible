@@ -17,6 +17,7 @@ import { AudioEngine } from './effects/audio.js';
 import { createPostprocessing } from './effects/postprocessing.js';
 import { updateWind, windState } from './effects/wind.js';
 import { createController } from './player/controller.js';
+import { createCollisionWorld } from './player/collision.js';
 import { createNetClient } from './net/client.js';
 import { createHUD } from './ui/hud.js';
 import { createLoading } from './ui/loading.js';
@@ -56,8 +57,9 @@ async function main() {
   await tick();
 
   loading.set(0.24, 'Laying the coaster track…');
-  const track = createTrack(scene, { heightAt });
-  const station = createStation(scene, { track, heightAt });
+  const collision = createCollisionWorld();
+  const track = createTrack(scene, { heightAt, collision });
+  const station = createStation(scene, { track, heightAt, collision });
   const cart = createCart(track);
 
   // Forest/props must avoid the spawn/station clearings, the track corridor and the water.
@@ -69,8 +71,8 @@ async function main() {
 
   loading.set(0.42, 'Planting the forest…');
   await tick();
-  createForest(scene, { heightAt, isBlocked });
-  const props = createProps(scene, { heightAt });
+  createForest(scene, { heightAt, isBlocked, collision });
+  const props = createProps(scene, { heightAt, collision });
 
   loading.set(0.62, 'Hanging the billboards…');
   await tick();
@@ -78,6 +80,7 @@ async function main() {
     track,
     heightAt,
     onCaption: (photo) => hud.setCaption(photo),
+    collision,
   });
 
   loading.set(0.8, 'Stirring up the wind…');
@@ -89,7 +92,7 @@ async function main() {
 
   loading.set(0.9, 'Tuning controls & connecting…');
   await tick();
-  const controller = createController(camera, { heightAt });
+  const controller = createController(camera, { heightAt, collision });
 
   // Spawn the player under the welcome arch.
   state.player.pos.copy(props.spawn);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { woodTexture, metalTexture } from '../utils/assets.js';
 import { canvasTexture } from '../utils/assets.js';
 
-export function createStation(scene, { track, heightAt }) {
+export function createStation(scene, { track, heightAt, collision }) {
   const group = new THREE.Group();
   group.name = 'station';
   scene.add(group);
@@ -89,6 +89,16 @@ export function createStation(scene, { track, heightAt }) {
   group.add(sign);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.4, 6), post);
   beam.position.set(start.x, deckY + 1.4, start.z + HALF + 0.5); group.add(beam);
+
+  if (collision) {
+    for (const sx of [-HALF, HALF]) for (const sz of [-HALF, HALF]) {
+      collision.add(start.x + sx, start.z + sz, 0.45);
+    }
+    // stairs footprint
+    for (let i = 0; i < steps; i++) {
+      collision.add(start.x - HALF - 0.8 - i * 0.42, start.z, 0.85);
+    }
+  }
 
   // Boarding zone (generous: anywhere near the platform, ground or deck).
   const boardZone = {
