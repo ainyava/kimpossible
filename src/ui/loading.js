@@ -18,7 +18,20 @@ export function createLoading() {
   function hide() { el?.classList.add('hidden'); }
   function showGate(onStart) {
     gate?.classList.add('show');
-    if (playBtn) playBtn.onclick = () => { gate.classList.remove('show'); onStart(); };
+    if (playBtn) playBtn.onclick = () => {
+      const nameInput = document.getElementById('playerName');
+      const playerName = nameInput?.value.trim() || null;
+      gate.classList.remove('show');
+      onStart(playerName);
+    };
+
+    // Allow pressing Enter to start
+    const nameInput = document.getElementById('playerName');
+    if (nameInput) {
+      nameInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') playBtn.click();
+      });
+    }
   }
   return { set, hide, showGate };
 }

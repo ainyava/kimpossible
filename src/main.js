@@ -19,6 +19,7 @@ import { updateWind, windState } from './effects/wind.js';
 import { createController } from './player/controller.js';
 import { createCollisionWorld } from './player/collision.js';
 import { createNetClient } from './net/client.js';
+import { MSG } from './net/protocol.js';
 import { createHUD } from './ui/hud.js';
 import { createLoading } from './ui/loading.js';
 import { clamp, damp } from './utils/math.js';
@@ -196,12 +197,19 @@ async function main() {
   // ---- Start gate (user gesture: audio unlock + pointer lock) ----
   loading.set(1, 'Ready');
   loading.hide();
-  loading.showGate(() => {
+  loading.showGate((playerName) => {
     audio.unlock();
     state.started = true;
     controller.lock();
     refreshPlayerList();
-    hud.toast('Welcome! Find the coaster station and press E to ride.');
+    if (playerName) {
+      net.profile.name = playerName;
+      net.profile.color = CONFIG.pickColor(playerName);
+      // Update the network with the new profile
+      net.send({ type: MSG.PROFILE, name: net.profile.name, color: net.profile.color });
+    }
+    const welcomeMsg = playerName ? `Welcome, ${playerName}!` : 'Welcome!';
+    hud.toast(`${welcomeMsg} Find the coaster station and press E to ride.`);
   });
 
   // ---- Loop state ----
