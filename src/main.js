@@ -77,11 +77,13 @@ async function main() {
 
   loading.set(0.62, 'Hanging the billboards…');
   await tick();
+  let encryptionKey = null;
   const billboards = await createBillboards(scene, {
     track,
     heightAt,
     onCaption: (photo) => hud.setCaption(photo),
     collision,
+    onEncryptionKeyChange: (key) => { encryptionKey = key; },
   });
 
   loading.set(0.8, 'Stirring up the wind…');
@@ -197,7 +199,7 @@ async function main() {
   // ---- Start gate (user gesture: audio unlock + pointer lock) ----
   loading.set(1, 'Ready');
   loading.hide();
-  loading.showGate((playerName) => {
+  loading.showGate(async (playerName, encryptionKey) => {
     audio.unlock();
     state.started = true;
     controller.lock();
@@ -208,8 +210,13 @@ async function main() {
       // Update the network with the new profile
       net.send({ type: MSG.PROFILE, name: net.profile.name, color: net.profile.color });
     }
+    if (encryptionKey) {
+      await billboards.setEncryptionKey(encryptionKey);
+      hud.toast('Exclusive content unlocked with encryption key!');
+    }
     const welcomeMsg = playerName ? `Welcome, ${playerName}!` : 'Welcome!';
-    hud.toast(`${welcomeMsg} Find the coaster station and press E to ride.`);
+    const keyMsg = encryptionKey ? ' Premium content active.' : '';
+    hud.toast(`${welcomeMsg} Find the coaster station and press E to ride.${keyMsg}`);
   });
 
   // ---- Loop state ----

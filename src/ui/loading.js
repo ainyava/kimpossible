@@ -20,15 +20,23 @@ export function createLoading() {
     gate?.classList.add('show');
     if (playBtn) playBtn.onclick = () => {
       const nameInput = document.getElementById('playerName');
+      const keyInput = document.getElementById('encryptionKey');
       const playerName = nameInput?.value.trim() || null;
+      const encryptionKey = keyInput?.value.trim() || null;
       gate.classList.remove('show');
-      onStart(playerName);
+      onStart(playerName, encryptionKey);
     };
 
     // Allow pressing Enter to start
     const nameInput = document.getElementById('playerName');
+    const keyInput = document.getElementById('encryptionKey');
     if (nameInput) {
       nameInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') keyInput?.focus();
+      });
+    }
+    if (keyInput) {
+      keyInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') playBtn.click();
       });
     }

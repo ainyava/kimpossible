@@ -53,12 +53,14 @@
         color: var(--ink); font-size: 13px; margin-bottom: 20px; }
       #gate .keys b { color: var(--accent); font-weight: 600; }
       #gate .input-group { margin-bottom: 20px; text-align: left; }
+      #gate .input-group { margin-bottom: 16px; text-align: left; }
       #gate .input-group label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 6px; letter-spacing: .04em; text-transform: uppercase; }
       #gate .input-group input { width: 100%; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--stroke);
         background: rgba(255,255,255,.05); color: var(--ink); font-size: 15px; font-family: inherit; outline: none;
         transition: border-color .15s, background .15s; box-sizing: border-box; }
       #gate .input-group input:focus { border-color: var(--accent); background: rgba(255,255,255,.08); }
       #gate .input-group input::placeholder { color: var(--muted); opacity: .6; }
+      #gate .input-group .note { color: var(--muted); font-size: 11px; margin-top: 4px; opacity: .7; }
       #playBtn { cursor: pointer; border: none; border-radius: 12px; padding: 13px 26px; font-size: 15px; font-weight: 700;
         color: #06120d; background: linear-gradient(92deg, var(--accent), var(--accent2));
         box-shadow: 0 10px 30px rgba(124,240,192,.25); transition: transform .12s ease; }
@@ -133,10 +135,15 @@
     <div id="gate">
       <div class="card">
         <h2>Welcome to the forest</h2>
-        <p>Enter your name, then click to lock your mouse and dive in. Explore the open woods, then board the coaster to ride past the billboards.</p>
+        <p>Enter your name and optional encryption key for exclusive content, then click to lock your mouse and dive in. Explore the open woods, then board the coaster to ride past the billboards.</p>
         <div class="input-group">
           <label for="playerName">Your name</label>
           <input type="text" id="playerName" placeholder="Anonymous Adventurer" maxlength="20" autocomplete="off" />
+        </div>
+        <div class="input-group">
+          <label for="encryptionKey">Exclusive content key (optional)</label>
+          <input type="password" id="encryptionKey" placeholder="Enter encryption key for premium billboards" maxlength="64" autocomplete="off" />
+          <div class="note">Leave empty to see default billboards</div>
         </div>
         <div class="keys">
           <div><b>WASD</b> move</div><div><b>Shift</b> sprint</div>

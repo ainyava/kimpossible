@@ -141,7 +141,76 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
     onCaption(nearest >= 0 ? boards[nearest].photo : null);
   }
 
-  return { group, boards, update, count: N };
+  // Unlock exclusive content: decrypt manifest-private.json photos with the
+  // given key and swap them onto the boards. Falls back to the public images
+  // (already loaded above) if anything fails.
+  const loader = new THREE.TextureLoader();
+  async function setEncryptionKey(key) {
+    if (!key) return;
+    let privatePhotos = [];
+    try {
+      const res = await fetch('/assets/billboards/manifest-private.json', { cache: 'no-store' });
+      if (!res.ok) return;
+      const j = await res.json();
+      if (Array.isArray(j?.photos)) privatePhotos = j.photos;
+    } catch (e) { return; }
+
+    await Promise.all(privatePhotos.slice(0, boards.length).map(async (p, i) => {
+      const board = boards[i];
+      if (!board || !p.privateFile) return;
+      try {
+        const blob = await fetchAndDecrypt(`/assets/billboards/${encodeURIComponent(p.privateFile)}`, key);
+        const url = URL.createObjectURL(blob);
+        loader.load(url, (tex) => {
+          URL.revokeObjectURL(url);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 8;
+          board.imgMat.map = tex;
+          board.imgMat.needsUpdate = true;
+          board.plaqueMat.map = captionTexture(p.year || '', p.caption || '');
+          board.plaqueMat.needsUpdate = true;
+          board.photo = { ...board.photo, ...p };
+        });
+      } catch (e) {
+        console.warn('[billboards] decrypt failed, keeping public image', p.privateFile, e);
+      }
+    }));
+  }
+
+  return { group, boards, update, count: N, setEncryptionKey };
+}
+
+// Fetch an .enc file (base64 text written by encrypt-billboards.js) and decrypt
+// it with AES-256-GCM. Layout: salt(16) | iv(12) | ciphertext | authTag(16).
+// Key derived from password via PBKDF2/SHA-256, 100k iterations — matches the script.
+async function fetchAndDecrypt(url, password) {
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`fetch ${url}: ${res.status}`);
+  const base64 = (await res.text()).trim();
+  const data = base64ToBytes(base64);
+
+  const salt = data.slice(0, 16);
+  const iv = data.slice(16, 28);
+  const ciphertext = data.slice(28); // includes appended auth tag
+
+  const keyMaterial = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt']
+  );
+
+  const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+  return new Blob([plaintext]);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }
 
 async function loadPhotos() {
