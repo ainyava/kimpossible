@@ -6,17 +6,49 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { deg } from '../utils/math.js';
 import { CONFIG } from '../config.js';
 
+function createSunSprite() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255, 248, 230, 1)');
+  g.addColorStop(0.12, 'rgba(255, 230, 170, 0.85)');
+  g.addColorStop(0.35, 'rgba(255, 195, 90, 0.25)');
+  g.addColorStop(1, 'rgba(255, 195, 90, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    toneMapped: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.setScalar(95);
+  sprite.frustumCulled = false;
+  sprite.renderOrder = -1;
+  return sprite;
+}
+
 export function createEnvironment(renderer, scene) {
   const { sky: skyCfg } = CONFIG;
 
   const sky = new Sky();
   sky.scale.setScalar(3000); // must sit inside the camera far plane (4000)
   const u = sky.material.uniforms;
-  // Clear blue sky, low mie so the sun disc doesn't bloom into a white blob.
+  // Soft sky haze; the visible sun disc is a separate sprite (Sky's built-in disc is HDR-hot).
   u.turbidity.value = 2.2;
   u.rayleigh.value = 1.6;
-  u.mieCoefficient.value = 0.0016;
-  u.mieDirectionalG.value = 0.68;
+  u.mieCoefficient.value = 0.0032;
+  u.mieDirectionalG.value = 0.72;
+  u.showSunDisc.value = 0;
   // Three.js Sky ships with dense chalky clouds by default — keep only soft wisps.
   u.cloudCoverage.value = 0.1;
   u.cloudDensity.value = 0.18;
@@ -30,16 +62,19 @@ export function createEnvironment(renderer, scene) {
   const theta = deg(azimuth);
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
   u.sunPosition.value.copy(sunDir);
+  sky.material.toneMapped = false;
 
   scene.add(sky);
 
-  // Bake the sky into an environment map for PBR reflections.
+  const sunSprite = createSunSprite();
+  scene.add(sunSprite);
+
+  // Bake the sky into an environment map for PBR reflections (no sun disc — avoids IBL hotspots).
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
   const envScene = new THREE.Scene();
   envScene.add(sky);
   const envRT = pmrem.fromScene(envScene);
-  // Move sky back into the main scene so it renders as the visible dome.
   scene.add(sky);
   scene.environment = envRT.texture;
   scene.environmentIntensity = CONFIG.render.environmentIntensity;
@@ -58,9 +93,16 @@ export function createEnvironment(renderer, scene) {
   haze.position.y = CONFIG.world.waterLevel - 1;
   scene.add(haze);
 
+  const sunAnchor = new THREE.Vector3();
+  function update(viewerPos) {
+    sunAnchor.copy(viewerPos).addScaledVector(sunDir, 2800);
+    sunSprite.position.copy(sunAnchor);
+  }
+
   return {
     sky,
     sunDir: sunDir.clone(),
-    dispose() { envRT.dispose(); pmrem.dispose(); },
+    update,
+    dispose() { envRT.dispose(); pmrem.dispose(); sunSprite.material.map.dispose(); sunSprite.material.dispose(); },
   };
 }

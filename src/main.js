@@ -94,6 +94,13 @@ async function main() {
   await tick();
   const controller = createController(camera, { heightAt, collision });
 
+  // OutputPass handles tone mapping once at the end — skip per-material tonemapping in RenderPass.
+  scene.traverse((obj) => {
+    if (!obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of mats) m.toneMapped = false;
+  });
+
   // Spawn the player under the welcome arch.
   state.player.pos.copy(props.spawn);
   state.player.pos.y = heightAt(props.spawn.x, props.spawn.z);
@@ -263,6 +270,7 @@ async function main() {
     updateWind(dt, { base: 0.25, speed: effectSpeed });
 
     lights.update(camera.position);
+    env.update(viewerPos());
     particles.update(dt, { playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
     props.update(dt);
     billboards.update(viewerPos());

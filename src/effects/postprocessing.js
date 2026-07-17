@@ -1,6 +1,5 @@
 // Postprocessing: bloom + saturation boost + vignette, with speed-reactive bloom for thrill.
-// Tuned to avoid the washed-out/white look: weak, tight bloom only on the brightest pixels,
-// and a saturation pass that makes colors pop. OutputPass applies tone mapping + sRGB last.
+// OutputPass applies tone mapping + sRGB last; scene materials render linear (toneMapped=false).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -26,6 +25,9 @@ const GradeShader = {
       // luminance-preserving saturation boost
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, saturation);
+      // soften extreme highlights (e.g. looking toward the sun) before final tone mapping
+      float hot = smoothstep(0.75, 1.35, l);
+      c = mix(c, c * (0.82 + 0.18 * (0.75 / max(l, 0.75))), hot);
       // vignette
       vec2 uv = (vUv - 0.5) * offset;
       float v = clamp(1.0 - dot(uv, uv) * darkness, 0.0, 1.0);
@@ -39,8 +41,8 @@ export function createPostprocessing(renderer, scene, camera) {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
 
-  // Gentle bloom — very high threshold so sky/sun haze doesn't bloom into white blobs.
-  const bloom = new UnrealBloomPass(size.clone(), 0.1, 0.4, 0.98);
+  // Tight bloom — high threshold keeps the sky/sun from washing out the scene.
+  const bloom = new UnrealBloomPass(size.clone(), 0.05, 0.32, 0.992);
   composer.addPass(bloom);
 
   composer.addPass(new ShaderPass(GradeShader));
@@ -52,6 +54,6 @@ export function createPostprocessing(renderer, scene, camera) {
     bloom,
     setSize(w, h) { composer.setSize(w, h); bloom.setSize(w, h); },
     // small bloom kick with coaster speed for a sense of velocity
-    setSpeed(speed) { bloom.strength = 0.08 + Math.min(speed, 34) / 34 * 0.14; },
+    setSpeed(speed) { bloom.strength = 0.04 + Math.min(speed, 34) / 34 * 0.1; },
   };
 }

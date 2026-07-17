@@ -45,7 +45,7 @@ export const CONFIG = {
     shadowMapSize: 2048,
     fogNear: 60,
     fogFar: 460,
-    toneMappingExposure: 0.62,
+    toneMappingExposure: 0.78,
     environmentIntensity: 0.35,
   },
 
