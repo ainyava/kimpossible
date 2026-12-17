@@ -11,7 +11,8 @@ OPTION A — EASIEST (drop-in, no editing)
   3. Reload the page. Up to 20 are detected automatically (01..20).
      Supported types: .jpg .jpeg .png .webp
   The caption will be the file name (e.g. "01" or "summer-2015").
-  Recommended size: ~1024x768 or larger. Landscape works best.
+  For fast loading, export as WebP with the longest edge at 208 pixels.
+  This matches the in-game pixel art texture size.
 
 OPTION B — RICHEST (custom captions + years)
   Edit manifest.json in this folder and list your photos:
@@ -21,8 +22,7 @@ OPTION B — RICHEST (custom captions + years)
          { "file": "02.jpg", "year": "2010", "caption": "The big trip" }
        ]
      }
-  The number of billboards along the track equals the number of photos
-  (max 10).
+  The number of billboards along the track equals the number of photos.
 
 NOTES
   - Files must live in this same folder.

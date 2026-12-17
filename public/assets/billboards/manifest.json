@@ -1,4 +1,75 @@
 {
-  "_README": "List your life photos here for custom captions/years. Drop the image files into this same folder. If this list is empty or the file is absent, the game auto-detects numbered files (01.jpg, 02.png, ...) and otherwise shows stylish placeholders. See README.txt in this folder.",
-  "photos": []
+  "_README": "List your life photos here for custom captions/years. Drop the image files into this same folder. If this list is empty or the file is absent, the game auto-detects numbered files (01.webp, 02.png, ...) and otherwise shows stylish placeholders. See README.txt in this folder.",
+  "photos": [
+    {
+      "file": "01.webp",
+      "year": "1402",
+      "caption": "Where it all began"
+    },
+    {
+      "file": "02.webp",
+      "year": "1402",
+      "caption": "How cute!"
+    },
+    {
+      "file": "03.webp",
+      "year": "1402",
+      "caption": "Interest begins..."
+    },
+    {
+      "file": "04.webp",
+      "year": "1402",
+      "caption": "The exiting time <3"
+    },
+    {
+      "file": "05.webp",
+      "year": "1402",
+      "caption": "Hangout with Love"
+    },
+    {
+      "file": "06.webp",
+      "year": "1402",
+      "caption": "Have a time out of messy city!"
+    },
+    {
+      "file": "07.webp",
+      "year": "1403",
+      "caption": "Best birthday ever!"
+    },
+    {
+      "file": "08.webp",
+      "year": "1403",
+      "caption": "CALM"
+    },
+    {
+      "file": "09.webp",
+      "year": "1403",
+      "caption": "Love <3"
+    },
+    {
+      "file": "10.webp",
+      "year": "1403",
+      "caption": "Having someone by your side"
+    },
+    {
+      "file": "11.webp",
+      "year": "1404",
+      "caption": "Deep feelings"
+    },
+    {
+      "file": "12.webp",
+      "year": "1404",
+      "caption": "Feeling of Proud"
+    },
+    {
+      "file": "13.webp",
+      "year": "1404",
+      "caption": "Love <3"
+    },
+    {
+      "file": "14.webp",
+      "year": "1403",
+      "caption": "Best Feeling Ever"
+    }
+  ]
 }
