@@ -331,10 +331,10 @@ async function main() {
 
     updateWind(dt, { base: 0.25, speed: effectSpeed });
 
-    lights.update(camera.position);
-    env.update(camera.position, dt);
-    particles.update(dt, { playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
-    props.update(dt);
+    const phase = env.update(camera.position, dt);
+    lights.update(camera.position, phase);
+    particles.update(dt, { night: phase.night, playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
+    props.update(dt, phase.night);
     updateLandmarks(dt);
     billboards.update(viewerPos());
 

@@ -237,7 +237,7 @@ function plantFlowers(group, heightAt, rng) {
   const face = new THREE.PlaneGeometry(0.85, 0.85).translate(0, 0.38, 0);
   const flowers = new THREE.InstancedMesh(
     mergeGeometries([face, face.clone().rotateY(Math.PI / 2)]),
-    new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.42 }),
+    new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.42 }),
     4800
   );
   const dummy = new THREE.Object3D();

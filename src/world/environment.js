@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createMountains } from './mountains.js';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { deg } from '../utils/math.js';
+import { deg, mulberry32 } from '../utils/math.js';
 import { CONFIG } from '../config.js';
 
 function createSunSprite() {
@@ -86,7 +86,50 @@ export function createEnvironment(renderer, scene) {
   const fogColor = new THREE.Color(skyCfg.fog);
   scene.fog = new THREE.Fog(fogColor, CONFIG.render.fogNear, CONFIG.render.fogFar);
   scene.background = fogColor; // fallback behind the sky dome edges
-  scene.add(createMountains(sunDir));
+  const mountains = createMountains(sunDir);
+  scene.add(mountains);
+  const mountainBase = mountains.material.color.clone();
+  const dayFog = fogColor.clone();
+  mountainBase.multiply(new THREE.Color(1 / dayFog.r, 1 / dayFog.g, 1 / dayFog.b));
+  const twilightFog = new THREE.Color(0xe99477);
+  const nightFog = new THREE.Color(0x324974);
+
+  // Keep the daylight reflection bake. Only the visible sky needs celestial details.
+  u.night = { value: 0 };
+  u.twilight = { value: 0 };
+  sky.material.fragmentShader = `
+    uniform float night;
+    uniform float twilight;
+  ` + sky.material.fragmentShader.replace('#include <tonemapping_fragment>', `
+    float altitude = max(direction.y, 0.0);
+    float horizon = exp(-4.0 * altitude);
+    vec3 dusk = mix(vec3(.11,.09,.29), vec3(1.3,.41,.19), horizon);
+    dusk += vec3(1.6,.47,.12) * pow(max(0.0, dot(direction,vSunDirection)), 12.0);
+    vec3 dark = mix(vec3(.005,.011,.045), vec3(.034,.074,.18), horizon);
+    float moonDist = length(direction + vSunDirection);
+    dark += vec3(.32,.54,1.) * exp(-moonDist * 16.);
+    dark += vec3(1.8,2.,2.2) * (1.0 - smoothstep(.031,.034,moonDist));
+    gl_FragColor.rgb = mix(mix(texColor,dusk,twilight),dark,night);
+    #include <tonemapping_fragment>
+  `);
+  sky.material.needsUpdate = true;
+
+  const stars = new THREE.BufferGeometry();
+  const positions = [];
+  const random = mulberry32(CONFIG.world.seed);
+  for (let i = 0; i < 1400; i++) {
+    const y = 0.12 + random() * 0.88;
+    const radius = Math.sqrt(1 - y * y);
+    const angle = random() * Math.PI * 2;
+    positions.push(radius * Math.cos(angle), y, radius * Math.sin(angle));
+  }
+  stars.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const field = new THREE.Points(stars, new THREE.PointsMaterial({
+    size: 1.5, sizeAttenuation: false, fog: false, transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  field.scale.setScalar(2600);
+  scene.add(field);
 
   // Subtle haze plane near the horizon for depth (cheap volumetric feel).
   const haze = new THREE.Mesh(
@@ -97,18 +140,40 @@ export function createEnvironment(renderer, scene) {
   haze.position.y = CONFIG.world.waterLevel - 1;
   scene.add(haze);
 
-  const sunAnchor = new THREE.Vector3();
+  const cycleMs = skyCfg.cycleMinutes * 60000;
+  const preview = new URLSearchParams(location.search).get('hour');
+  const fixed = preview && Number(preview) >= 0 && Number(preview) < 24;
+  const phase = { night: 0, twilight: 0 };
   function update(viewerPos, dt) {
+    // Epoch time keeps both peers in phase, including after a background tab resumes.
+    const hour = fixed ? Number(preview) : (Date.now() % cycleMs) / cycleMs * 24;
+    const angle = (hour - 6) * Math.PI / 12;
+    const altitude = Math.sin(angle) * 0.82;
+    sunDir.setFromSphericalCoords(1, Math.acos(altitude), theta + angle - Math.PI);
+    const { smoothstep } = THREE.MathUtils;
+    phase.night = 1 - smoothstep(altitude, -0.24, 0.015);
+    phase.twilight = 1 - smoothstep(altitude, 0, 0.34);
+    const { night, twilight } = phase;
     sky.position.copy(viewerPos);
+    u.sunPosition.value.copy(sunDir);
+    u.night.value = night;
+    u.twilight.value = twilight;
     u.time.value += dt;
-    sunAnchor.copy(viewerPos).addScaledVector(sunDir, 2800);
-    sunSprite.position.copy(sunAnchor);
+    sunSprite.position.copy(viewerPos).addScaledVector(sunDir, 2800);
+    sunSprite.material.opacity = smoothstep(altitude, -0.03, 0.055);
+    field.position.copy(viewerPos);
+    field.material.opacity = night * 0.85;
+    field.visible = night > 0;
+    fogColor.copy(dayFog).lerp(twilightFog, twilight).lerp(nightFog, night);
+    scene.fog.color.copy(fogColor);
+    haze.material.color.copy(fogColor);
+    mountains.material.color.copy(mountainBase).multiply(fogColor);
+    scene.environmentIntensity = CONFIG.render.environmentIntensity * (1 - 0.45 * twilight) * (1 - 0.84 * night);
+    return phase;
   }
 
   return {
-    sky,
-    sunDir: sunDir.clone(),
-    update,
-    dispose() { envRT.dispose(); pmrem.dispose(); sunSprite.material.map.dispose(); sunSprite.material.dispose(); },
+    sky, sunDir, update,
+    dispose() { stars.dispose(); field.material.dispose(); envRT.dispose(); pmrem.dispose(); sunSprite.material.map.dispose(); sunSprite.material.dispose(); },
   };
 }

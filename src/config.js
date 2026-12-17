@@ -53,6 +53,7 @@ export const CONFIG = {
 
   // Warm-afternoon palette. Colors kept muted so the sky dome + IBL don't wash out to white.
   sky: {
+    cycleMinutes: 20,
     top: '#2a5a9e',
     mid: '#6a9ec4',
     horizon: '#c4a870',

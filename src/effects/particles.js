@@ -90,7 +90,7 @@ function makeFireflies() {
   });
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
-  function step(dt, { campfirePos }) {
+  function step(dt, { campfirePos, night }) {
     const t = performance.now() * 0.001;
     for (let i = 0; i < COUNT; i++) {
       const ix = i * 3;
@@ -99,7 +99,7 @@ function makeFireflies() {
       pos[ix + 1] = campfirePos.y + 1 + Math.sin(phase[i] * 1.7 + i) * 1.2 + 1.2;
       pos[ix + 2] = campfirePos.z + Math.cos(phase[i] * 0.9) * (4 + (i % 4));
     }
-    mat.opacity = 0.5 + Math.sin(t * 2) * 0.2;
+    mat.opacity = (0.12 + 0.65 * night) * (1 + Math.sin(t * 2) * 0.25);
     geo.attributes.position.needsUpdate = true;
   }
   return { points, step };

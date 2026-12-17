@@ -107,9 +107,10 @@ export function createProps(scene, { heightAt, collision }) {
     spawn,
     campfire,
     water,
-    update(dt) {
+    update(dt, night) {
+      lampMat.emissiveIntensity = 0.45 + night * 2.5;
       if (waterMat.userData.shader) waterMat.userData.shader.uniforms.uTime.value += dt;
-      if (fireLight) fireLight.intensity = 3.5 + Math.sin(performance.now() * 0.02) * 1.2 + Math.random() * 0.8;
+      if (fireLight) fireLight.intensity = 3.5 + night * 12 + Math.sin(performance.now() * 0.02) * 1.2 + Math.random() * 0.8;
     },
   };
 }

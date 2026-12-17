@@ -12,6 +12,7 @@ Built with **Three.js**, **Vite**, and **WebSockets** for **2-player** co-op exp
 - **Memory Coaster** — a spline track with hills, a controllable cart (throttle/brake, momentum + gravity), banking lean and a speed-reactive camera (FOV kick + thrill bloom).
 - **Photo billboards** — the coaster tour passes framed billboards showing *your* photos with captions/years.
 - **2-player over WebSockets** — see the other player's avatar + nametag roam in real time, and share the cart (one drives, the other rides along).
+- **Day and night** — a 20-minute cycle follows device time. Adjust `sky.cycleMinutes` in `src/config.js` or preview a fixed hour with `?hour=6` (sunrise), `?hour=18` (sunset) or `?hour=0` (midnight). Remove the parameter to resume the cycle.
 - **Atmosphere** — realistic atmospheric sky + image-based lighting, soft shadows, fog, **wind** (sways grass, drifts leaves, modulates audio), **fireflies**, campfire smoke, **synthesized audio** (forest ambience, birds, wind, footsteps, coaster clack), bloom + vignette postprocessing.
 
 ## 🚀 Quick start

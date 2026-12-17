@@ -36,9 +36,23 @@ export function createLighting(scene, sunDir) {
 
   // Keep the shadow frustum centered on the player for crisp shadows wherever you roam.
   const follow = new THREE.Vector3(0, 0, 0);
-  function update(playerPos) {
+  const daylight = sun.color.clone();
+  const sunset = new THREE.Color(0xff733b);
+  const moonlight = new THREE.Color(0x91baff);
+  const blue = hemi.color.clone();
+  const mauve = new THREE.Color(0xc08aba);
+  const midnight = new THREE.Color(0x6889cd);
+  function update(playerPos, { night, twilight }) {
+    hemi.color.copy(blue).lerp(mauve, twilight).lerp(midnight, night);
+    hemi.intensity = lightCfg.hemiIntensity * (1 - 0.32 * night);
+    ambient.intensity = lightCfg.ambientIntensity + 0.16 * night;
+    sun.color.copy(daylight).lerp(sunset, twilight).lerp(moonlight, night);
+    // Reuse the shadow map for the moon. Switch sides while direct light is zero.
+    const elevation = Math.abs(sunDir.y);
+    const power = sunDir.y < 0 ? 0.32 : lightCfg.sunIntensity;
+    sun.intensity = power * THREE.MathUtils.smoothstep(elevation, 0.015, 0.27);
     follow.copy(playerPos);
-    sun.position.copy(follow).addScaledVector(sunDir, 160);
+    sun.position.copy(follow).addScaledVector(sunDir, sunDir.y < 0 ? -160 : 160);
     sun.target.position.copy(follow);
     sun.target.updateMatrixWorld();
   }
