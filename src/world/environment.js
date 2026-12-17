@@ -95,9 +95,11 @@ export function createEnvironment(renderer, scene) {
   const nightFog = new THREE.Color(0x324974);
 
   // Keep the daylight reflection bake. Only the visible sky needs celestial details.
+  u.clouds = { value: 0 };
   u.night = { value: 0 };
   u.twilight = { value: 0 };
   sky.material.fragmentShader = `
+    uniform float clouds;
     uniform float night;
     uniform float twilight;
   ` + sky.material.fragmentShader.replace('#include <tonemapping_fragment>', `
@@ -110,6 +112,8 @@ export function createEnvironment(renderer, scene) {
     dark += vec3(.32,.54,1.) * exp(-moonDist * 16.);
     dark += vec3(1.8,2.,2.2) * (1.0 - smoothstep(.031,.034,moonDist));
     gl_FragColor.rgb = mix(mix(texColor,dusk,twilight),dark,night);
+    vec3 storm = mix(vec3(.15,.21,.29),vec3(.55,.65,.76),horizon);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, storm * (1. - night * .91), clouds);
     #include <tonemapping_fragment>
   `);
   sky.material.needsUpdate = true;
@@ -144,7 +148,10 @@ export function createEnvironment(renderer, scene) {
   const preview = new URLSearchParams(location.search).get('hour');
   const fixed = preview && Number(preview) >= 0 && Number(preview) < 24;
   const phase = { night: 0, twilight: 0 };
-  function update(viewerPos, dt) {
+  function update(viewerPos, dt, clouds) {
+    u.clouds.value = clouds;
+    scene.fog.near = CONFIG.render.fogNear * (1 - clouds * .8);
+    scene.fog.far = CONFIG.render.fogFar * (1 - clouds * .72);
     // Epoch time keeps both peers in phase, including after a background tab resumes.
     const hour = fixed ? Number(preview) : (Date.now() % cycleMs) / cycleMs * 24;
     const angle = (hour - 6) * Math.PI / 12;
@@ -160,9 +167,9 @@ export function createEnvironment(renderer, scene) {
     u.twilight.value = twilight;
     u.time.value += dt;
     sunSprite.position.copy(viewerPos).addScaledVector(sunDir, 2800);
-    sunSprite.material.opacity = smoothstep(altitude, -0.03, 0.055);
+    sunSprite.material.opacity = smoothstep(altitude, -0.03, 0.055) * (1 - clouds);
     field.position.copy(viewerPos);
-    field.material.opacity = night * 0.85;
+    field.material.opacity = night * 0.85 * (1 - clouds);
     field.visible = night > 0;
     fogColor.copy(dayFog).lerp(twilightFog, twilight).lerp(nightFog, night);
     scene.fog.color.copy(fogColor);

@@ -189,8 +189,8 @@ export function createForest(scene, { heightAt, isBlocked, collision }) {
   grass.receiveShadow = true;
   group.add(grass);
 
-  plantFlowers(group, heightAt, rng);
-  return { group, counts: { trees: placed, rocks: rplaced, grass: gplaced } };
+  const flowers = plantFlowers(group, heightAt, rng);
+  return { group, flowers, grass, canopies, pines, counts: { trees: placed, rocks: rplaced, grass: gplaced } };
 }
 
 // Simple tapered grass-blade texture with alpha.
@@ -263,4 +263,5 @@ function plantFlowers(group, heightAt, rng) {
   }
   flowers.count = count;
   group.add(flowers);
+  return flowers;
 }

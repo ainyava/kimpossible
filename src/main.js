@@ -11,6 +11,8 @@ import { state, MODE, setMode } from './state.js';
 import { heightAt, createTerrain } from './world/terrain.js';
 import { createEnvironment } from './world/environment.js';
 import { createLighting } from './world/lighting.js';
+import { createClimate } from './world/climate.js';
+import { createWildlife } from './world/wildlife.js';
 import { createForest } from './world/forest.js';
 import { createProps } from './world/props.js';
 import { createTrack } from './coaster/track.js';
@@ -77,9 +79,10 @@ async function main() {
 
   loading.set(0.42, 'Planting the forest…');
   await tick();
-  createForest(scene, { heightAt, isBlocked, collision });
+  const forest = createForest(scene, { heightAt, isBlocked, collision });
   const props = createProps(scene, { heightAt, collision });
   const updateLandmarks = createLandmarks(scene, collision);
+  const wildlife = createWildlife(scene, collision);
 
   loading.set(0.62, 'Hanging the billboards…');
   await tick();
@@ -95,6 +98,7 @@ async function main() {
   const particles = createParticles(scene);
   const audio = new AudioEngine();
   state.audio = audio;
+  const climate = createClimate(scene, forest, terrain, particles);
   const post = createPostprocessing(renderer, scene, camera);
 
   loading.set(0.9, 'Tuning controls & connecting…');
@@ -357,10 +361,13 @@ async function main() {
       }
     }
 
-    updateWind(dt, { base: 0.25, speed: effectSpeed });
+    const clouds = climate(camera.position, dt);
+    wildlife(dt, camera.position);
+    updateWind(dt, { base: 0.25 + clouds * .45, speed: effectSpeed });
 
-    const phase = env.update(camera.position, dt);
+    const phase = env.update(camera.position, dt, clouds);
     lights.update(camera.position, phase);
+    lights.sun.intensity *= 1 - clouds * .78;
     particles.update(dt, { night: phase.night, playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
     props.update(dt, phase.night);
     updateLandmarks(dt);

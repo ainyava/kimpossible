@@ -28,6 +28,12 @@ Open **http://localhost:5173**, click **Enter the forest**, and play.
 `http://<this-machine-ip>:5173`). You'll see each other. To use a remote relay, append
 `?server=wss://your-relay-host` to the URL.
 
+### Seasons and wildlife
+
+Each season lasts six minutes and blends into the next over 36 seconds. Showers arrive every 150 seconds and turn to snow in winter. Watch for rabbits and deer along the trail and near landmarks. These effects use the device clock.
+
+Preview with `?season=winter&weather=snow&hour=12`. Choose `spring`, `summer`, `autumn` or `winter` and `clear`, `rain` or `snow`. Omitted options cycle automatically.
+
 ### Controls
 
 | Action | Keys |

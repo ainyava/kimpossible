@@ -137,11 +137,13 @@ export function createTerrain(scene) {
     metalness: 0.0,
     envMapIntensity: 0.22,
   });
+  const season = { value: new THREE.Vector2() };
   mat.onBeforeCompile = shader => {
     shader.vertexShader = 'attribute vec2 trail; varying vec4 vTrail;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         vTrail = vec4(trail.x, position.y, position.z, trail.y);`);
-    shader.fragmentShader = 'varying vec4 vTrail;\n' +
+    shader.uniforms.season = season;
+    shader.fragmentShader = 'uniform vec2 season; varying vec4 vTrail;\n' +
       shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float grain = diffuseColor.g;
         float width = mix(2.4, 3.6, smoothstep(8., 50., vTrail.z)) + 0.35 * sin(vTrail.z * 0.4) + (grain - 0.25) * 5.0;
@@ -150,6 +152,8 @@ export function createTerrain(scene) {
         float loop = 1. - smoothstep(3.4, 4.1, abs(vTrail.w) + (grain - 0.25) * 2.);
         path = max(path, loop);
         path *= smoothstep(${CONFIG.world.waterLevel}, 0., vTrail.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(1.15,.82,.16) * grain, .62), season.x);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.79,.89,1.) * (.62 + grain), season.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.31, 0.13) * (0.45 + grain * 2.0), path);`);
   };
   const mesh = new THREE.Mesh(geo, mat);
@@ -157,5 +161,5 @@ export function createTerrain(scene) {
   mesh.name = 'terrain';
   scene.add(mesh);
 
-  return { mesh, heightAt, lake: LAKE };
+  return { mesh, season, heightAt, lake: LAKE };
 }
