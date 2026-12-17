@@ -1,3 +1,4 @@
+import { createMemoryTrail } from './ui/memories.js';
 import { createLandmarks } from './world/landmarks.js';
 // Kimpossible — bootstrap + main loop. Wires renderer, world, coaster, player, effects,
 // networking and HUD into a single render loop. See README for controls and deployment.
@@ -134,6 +135,7 @@ async function main() {
   toy.group.position.copy(state.player.pos);
   scene.add(toy.group);
   const vehicles = createVehicles(scene, heightAt, collision, controller, net, toy, hud);
+  const updateMemories = createMemoryTrail(billboards.boards, props, camera, controller, hud);
   controller.update(0);
 
   // ---- Input: interact + click-to-lock ----
@@ -336,6 +338,7 @@ async function main() {
     particles.update(dt, { night: phase.night, playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
     props.update(dt, phase.night);
     updateLandmarks(dt);
+    if (state.started) updateMemories();
     billboards.update(viewerPos());
 
     audio.setWind(windState.strength * 0.6 + Math.min(effectSpeed, 34) * 0.02);

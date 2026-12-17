@@ -1,0 +1,26 @@
+#trail, #memories, #memories button {
+  font: bold 14px/1.5 monospace;
+  color: #ffe4a0;
+  background: #153c37;
+  border: 2px solid #edc87e;
+  box-shadow: 3px 3px #10241f;
+  padding: 6px 12px;
+}
+#trail { position:absolute; top:16px; left:16px; pointer-events:auto; text-align:left }
+#trail span, #memories footer { color: #fff6db }
+#memories { margin:auto; width:min(94vw,900px); max-height:92dvh; padding:0 14px 14px }
+#memories::backdrop { background:#041917dd }
+#memories header, #memories footer {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:12px 0; text-align:center;
+}
+#memories header { position:sticky; top:0; background:#153c37 }
+#memories section:not([hidden]) {
+  display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));
+}
+#memories section button { padding:5px; background:#102e2a; overflow-wrap:anywhere }
+#memories section button:disabled { color:#aac7b6; border-color:#54766d; min-height:100px }
+#trail, #memories button:enabled { cursor:pointer }
+#memories button:enabled:is(:hover,:focus-visible), #trail:hover { background:#25685a }
+#memories img { width:100%; aspect-ratio:4/3; object-fit:cover }
+#memories article img { display:block; height:calc(90dvh - 200px); min-height:120px; object-fit:contain; margin-top:8px; background:#081f1d }

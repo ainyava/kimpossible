@@ -36,9 +36,14 @@ Open **http://localhost:5173**, click **Enter the forest**, and play.
 | Sprint | `Shift` |
 | Orbit camera | Mouse (click to capture, `Esc` to release) |
 | Jump | `Space` |
+| Memory trail gallery | `G` to open or close, click a photo to enlarge, arrow keys to browse |
 | Interact / Board / Exit coaster | `E` |
 | Coaster throttle | `W` / `↑` |
 | Coaster brake | `S` / `↓` |
+
+## Memory trail
+
+Follow the arrow in the upper left to find the campfire, Clover Mill, Pine Cabin and Ridge Light. The welcome arch unlocks your first photos automatically. Visit the other stops in any order on foot or by car. The gallery uses the billboard collection in manifest order. Discoveries are saved in this browser for this site. The world keeps moving while you browse.
 
 ## 🖼️ Add your life photos
 
