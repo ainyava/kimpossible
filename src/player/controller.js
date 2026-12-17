@@ -22,7 +22,7 @@ export function createController(camera, { heightAt, collision, station }) {
     focus.copy(player.pos);
     focus.y += 1.22;
     back.set(0, 0, 1).applyQuaternion(camera.quaternion);
-    let limit = 4.1;
+    let limit = state.mode === MODE.CAR ? 6.5 : 4.1;
     const deck = station?.surfaces;
     for (let d = 0.2; d <= limit; d += 0.15) {
       const x = focus.x + back.x*d, y = focus.y + back.y*d, z = focus.z + back.z*d;
@@ -41,7 +41,7 @@ export function createController(camera, { heightAt, collision, station }) {
   }
 
   function onMouseMove(e) {
-    if (!state.pointerLocked) return;
+    if (!state.pointerLocked || state.mode === MODE.CAR) return;
     const dx = e.movementX || 0, dy = e.movementY || 0;
     state.player.yaw -= dx * SENS;
     state.player.pitch -= dy * SENS;
@@ -64,7 +64,7 @@ export function createController(camera, { heightAt, collision, station }) {
   document.addEventListener('pointerlockchange', onLockChange);
 
   function lock() {
-    if (!state.pointerLocked) document.documentElement.requestPointerLock?.();
+    if (!state.pointerLocked || state.mode === MODE.CAR) document.documentElement.requestPointerLock?.();
   }
 
   function update(dt) {
@@ -89,7 +89,8 @@ export function createController(camera, { heightAt, collision, station }) {
     _right.set(Math.cos(state.player.yaw), 0, -Math.sin(state.player.yaw));
 
     state.player.sprinting = k.has('ShiftLeft') || k.has('ShiftRight');
-    const speed = state.player.sprinting ? P.sprintSpeed : P.walkSpeed;
+    const flying = state.player.rocket && !state.player.onGround;
+    const speed = flying ? 16 : state.player.sprinting ? P.sprintSpeed : P.walkSpeed;
 
     _desired.set(0, 0, 0)
       .addScaledVector(_forward, fwd)
@@ -97,7 +98,7 @@ export function createController(camera, { heightAt, collision, station }) {
     const moving = _desired.lengthSq() > 0.0001;
     if (moving) _desired.normalize().multiplyScalar(speed);
 
-    const accel = state.player.onGround ? P.accel : P.airAccel;
+    const accel = flying ? 34 : state.player.onGround ? P.accel : P.airAccel;
     vel.x = dampTo(vel.x, _desired.x, accel, dt);
     vel.z = dampTo(vel.z, _desired.z, accel, dt);
     state.player.moving = moving && state.player.onGround;
@@ -120,18 +121,23 @@ export function createController(camera, { heightAt, collision, station }) {
       vel.y = P.jumpSpeed;
     }
 
-    if (!climbing) {
+    if (state.player.rocket && !climbing && (flying || k.has('Space'))) {
+      const thrust = Number(k.has('Space')) - Number(k.has('KeyQ'));
+      vel.y = damp(vel.y, thrust * 10, 10, dt);
+      if (p.y >= 85) vel.y = Math.min(0, vel.y);
+    } else if (!climbing) {
       vel.y -= P.gravity * dt;
       vel.y = Math.max(vel.y, -P.maxFall);
     }
 
     // integrate (xz), with water/edge keep-out + static object collision
     const canWalk = (x, z) =>
-      heightAt(x, z) > CONFIG.world.waterLevel - 0.4 &&
+      (flying || heightAt(x, z) > CONFIG.world.waterLevel - 0.4) &&
       Math.abs(x) < CONFIG.world.size - 6 &&
       Math.abs(z) < CONFIG.world.size - 6;
 
-    if (collision) {
+    const aboveForest = flying && p.y > heightAt(p.x,p.z) + 22;
+    if (collision && !aboveForest) {
       const dx = vel.x * dt;
       if (canWalk(p.x + dx, p.z)) {
         p.x += dx;
@@ -154,13 +160,17 @@ export function createController(camera, { heightAt, collision, station }) {
     // Test the feet before falling so a long frame cannot skip a landing.
     let groundY = station?.surfaces?.supportY(p.x, p.z, p.y) ?? heightAt(p.x, p.z);
     groundY = Math.max(groundY, collision?.landingY(p, P.radius) ?? -Infinity);
+    if (flying) groundY = Math.max(groundY, CONFIG.world.waterLevel + .2);
     p.y += vel.y * dt;
     if (climbing && p.y >= ladder.topY) {
       p.set(station.surfaces.deckBounds.minX + P.radius + 0.02, ladder.topY, ladder.z);
       groundY = ladder.topY;
       state.player.climbing = false;
     }
-    if (p.y <= groundY) { p.y = groundY; vel.y = 0; state.player.onGround = true; }
+    if (flying && p.y <= groundY && heightAt(p.x,p.z) < CONFIG.world.waterLevel) {
+      p.y = groundY;
+      vel.y = 0;
+    } else if (p.y <= groundY) { p.y = groundY; vel.y = 0; state.player.onGround = true; }
     else state.player.onGround = false;
 
     if (climbing) state.player.facing = -Math.PI / 2;
@@ -175,7 +185,14 @@ export function createController(camera, { heightAt, collision, station }) {
     document.removeEventListener('pointerlockchange', onLockChange);
   }
 
-  return { lock, update, dispose };
+  function driveCamera(dt, yaw) {
+    const delta = yaw - state.player.yaw;
+    state.player.yaw += damp(0, Math.atan2(Math.sin(delta),Math.cos(delta)), 12, dt);
+    state.player.pitch = damp(state.player.pitch, -.32, 8, dt);
+    camera.rotation.set(state.player.pitch, state.player.yaw, 0, 'YXZ');
+    follow(dt);
+  }
+  return { lock, update, dispose, driveCamera };
 }
 
 // velocity-style approach toward target by accel (not exponential damp) for snappy ground feel.

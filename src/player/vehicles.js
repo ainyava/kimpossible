@@ -1,0 +1,185 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { state, MODE } from '../state.js';
+import { damp } from '../utils/math.js';
+
+const ink = 0x202433, red = 0xe34328, cream = 0xffe6af, steel = 0x8397a8;
+const cube = new THREE.BoxGeometry();
+const paints = new Map();
+function brick(parent, color, x, y, z, w, h, d) {
+  if (!paints.has(color)) paints.set(color, new THREE.MeshStandardMaterial({ color }));
+  const mesh = new THREE.Mesh(cube, paints.get(color));
+  mesh.position.set(x,y,z);
+  mesh.scale.set(w,h,d);
+  mesh.castShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+export function rocketPack() {
+  const pack = new THREE.Group();
+  brick(pack, ink, 0,0,0, .52,.42,.25);
+  brick(pack, 0x36efff, 0,0,.13, .12,.25,.04);
+  const flames = new THREE.Group();
+  pack.add(flames);
+  for (const side of [-1,1]) {
+    const x = side * .22;
+    brick(pack, cream, x,0,0, .21,.52,.29);
+    brick(pack, red, x,.29,0, .16,.1,.22);
+    brick(pack, red, x,-.12,0, .22,.09,.3);
+    brick(pack, steel, x,-.3,0, .17,.1,.22);
+    brick(flames, 0xff7428, x,-.48,0, .14,.3,.14);
+    brick(flames, 0xffdb51, x,-.68,0, .08,.2,.08);
+  }
+  flames.visible = false;
+  return { pack, flames };
+}
+
+function roadster() {
+  const car = new THREE.Group();
+  brick(car, ink, 0,.39,0, 1.86,.24,3.35);
+  brick(car, red, 0,.62,0, 1.94,.34,3.45);
+  brick(car, red, 0,.87,-1.13, 1.9,.23,1.15);
+  brick(car, red, 0,.85,1.21, 1.9,.19,.95);
+  brick(car, ink, 0,.81,.1, 1.72,.1,1.42);
+  brick(car, steel, 0,1.23,-.58, 1.83,.07,.07);
+  for (const s of [-1,1]) {
+    brick(car, cream, .16*s,.993,-1.13, .17,.02,1.15);
+    brick(car, cream, .16*s,.95,1.21, .17,.02,.95);
+    brick(car, red, s*.91,.88,.08, .15,.24,1.45);
+    brick(car, steel, s*.87,1.08,-.58, .07,.35,.07);
+    brick(car, 0x743c30, s*.44,1,.53, .69,.52,.17);
+    brick(car, cream, s*.44,1.29,.53, .43,.16,.17);
+    brick(car, cream, s*.72,.75,-1.74, .34,.2,.06);
+    brick(car, 0xff8928, s*.72,.76,1.74, .35,.16,.06);
+    brick(car, steel, 0,.44,s*1.74, 1.99,.13,.14);
+    for (const z of [-1.12,1.12]) {
+      brick(car, ink, s*.93,.37,z, .32,.74,.54);
+      brick(car, ink, s*.93,.37,z, .32,.54,.74);
+      brick(car, steel, s*1.1,.37,z, .05,.34,.34);
+    }
+  }
+  return car;
+}
+
+export function createVehicles(scene, heightAt, collision, controller, net, toy, hud) {
+  const car = roadster();
+  const pickup = rocketPack().pack;
+  pickup.scale.setScalar(1.6);
+  pickup.position.set(1.35,0,-3);
+  car.position.set(-2.1, heightAt(-2.1,4), 4);
+  car.rotation.y = Math.PI;
+  scene.add(car, pickup);
+  const p = state.player;
+  const target = car.position.clone();
+  let yaw = Math.PI, speed = 0, seats = [], elapsed = 0;
+  const localId = () => state.net.connected ? state.net.id : 'solo';
+  const driving = () => seats[0] === localId();
+  const nearCar = () => p.pos.distanceTo(car.position) < 3.2;
+  const nearPack = () => pickup.visible && p.pos.distanceTo(pickup.position) < 2.2;
+
+  function receive(message) {
+    const riding = state.mode === MODE.CAR;
+    seats = message.seats;
+    if (riding && !seats.includes(localId())) {
+      target.copy(car.position);
+      speed = 0;
+    }
+    if (message.pose) {
+      const [x,z,heading,velocity] = message.pose;
+      target.set(x,heightAt(x,z),z);
+      yaw = heading;
+      speed = velocity;
+      if (!riding && !seats.length) car.position.copy(target);
+    }
+    if (seats.includes(localId())) {
+      state.mode = MODE.CAR;
+      p.vel.set(0,0,0);
+      p.moving = p.climbing = false;
+    } else if (riding) {
+      state.mode = MODE.ROAM;
+      scene.add(toy.group);
+      toy.group.scale.setScalar(1);
+      for (const offset of [-1.8,1.8,2.4,-2.4]) {
+        p.pos.set(offset,0,0).applyQuaternion(car.quaternion).add(car.position);
+        collision.resolve(p.pos, CONFIG.player.radius);
+        if (heightAt(p.pos.x,p.pos.z) > CONFIG.world.waterLevel && !nearCenter()) break;
+      }
+      p.pos.y = heightAt(p.pos.x,p.pos.z);
+      p.onGround = true;
+    }
+  }
+  function nearCenter() { return Math.hypot(p.pos.x-car.position.x, p.pos.z-car.position.z) < 1.35; }
+  function interact() {
+    if (state.mode === MODE.ROAM && nearPack()) {
+      p.rocket = true;
+      pickup.visible = false;
+      hud.toast('Rocket pack equipped · Space to rise · Q to descend');
+      return true;
+    }
+    const leaving = state.mode === MODE.CAR;
+    if (!leaving && !(state.mode === MODE.ROAM && nearCar())) return false;
+    if (!leaving && seats.length === 2) hud.toast('Both seats are taken');
+    else if (state.net.connected) net.send({ type: 'seat', enter: !leaving });
+    else receive({ seats: leaving ? [] : ['solo'] });
+    return true;
+  }
+  function prompt() {
+    if (state.mode === MODE.CAR) return driving() ? 'W/S drive · A/D steer · E exit' : 'Passenger · E exit';
+    if (state.mode !== MODE.ROAM) return;
+    if (nearPack()) return 'E · Equip rocket pack';
+    if (nearCar()) return seats.length === 2 ? 'Car full' : seats.length ? 'E · Ride along' : 'E · Drive';
+  }
+
+  const previous = new THREE.Vector3();
+  function update(dt) {
+    pickup.rotation.y += dt * 1.6;
+    pickup.position.y = heightAt(1.35,-3) + 1 + .14*Math.sin(state.time*3);
+    const pos = car.position;
+    if (driving()) {
+      const held = code => Number(state.keys.has(code));
+      const throttle = held('KeyW') - held('KeyS');
+      speed = damp(speed, throttle > 0 ? 20 : throttle * 8, throttle ? 1.6 : 3, dt);
+      yaw += (held('KeyA') - held('KeyD')) * Math.tanh(speed/4) * dt * 1.95;
+      previous.copy(pos);
+      pos.x -= Math.sin(yaw)*speed*dt;
+      pos.z -= Math.cos(yaw)*speed*dt;
+      collision.resolve(pos, 1.35);
+      pos.y = heightAt(pos.x,pos.z);
+      if (pos.y < CONFIG.world.waterLevel || Math.max(Math.abs(pos.x),Math.abs(pos.z)) > CONFIG.world.size-8) {
+        pos.copy(previous);
+        speed = 0;
+      }
+      target.copy(pos);
+      elapsed += dt;
+      if (elapsed >= 1/CONFIG.net.outboxHz) {
+        elapsed = 0;
+        net.send({ type: 'car', pose: [pos.x,pos.z,yaw,speed] });
+      }
+    } else pos.lerp(target, 1-Math.exp(-16*dt));
+    car.rotation.y = yaw;
+    seats.forEach((id,index) => {
+      const avatar = id === localId() ? toy : net.peers.get(id)?.avatar;
+      if (!avatar) return;
+      if (avatar.group.parent !== car) car.add(avatar.group);
+      avatar.group.visible = true;
+      avatar.group.scale.setScalar(.85);
+      avatar.group.position.set(index ? .44 : -.44,.4,.24);
+      avatar.group.rotation.y = 0;
+      avatar.animate({ boarded:true },dt);
+    });
+    if (state.mode === MODE.CAR) {
+      p.pos.copy(pos);
+      p.facing = yaw;
+      controller.driveCamera(dt,yaw);
+    }
+    if (state.mode === MODE.ROAM && Math.abs(p.pos.y - pos.y) < 1.3 && nearCenter()) {
+      const angle = Math.atan2(p.pos.z-pos.z, p.pos.x-pos.x);
+      p.pos.x = pos.x + 1.35*Math.cos(angle);
+      p.pos.z = pos.z + 1.35*Math.sin(angle);
+      collision.resolve(p.pos, CONFIG.player.radius);
+    }
+    return Math.abs(speed);
+  }
+  return { car, pickup, interact, update, prompt, receive, seated: id => seats.includes(id) };
+}

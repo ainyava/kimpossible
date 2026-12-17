@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 
-export const MODE = { ROAM: 'roam', COASTER: 'coaster' };
+export const MODE = { ROAM: 'roam', CAR: 'car', COASTER: 'coaster' };
 
 export const state = {
   started: false,        // user clicked Play (pointer locked + audio unlocked)
@@ -22,6 +22,7 @@ export const state = {
     climbing: false,
     sprinting: false,
     moving: false,
+    rocket: false,
     color: '#7cf0c0',
     name: 'You',
   },

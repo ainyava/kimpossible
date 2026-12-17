@@ -15,9 +15,9 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
   const wood = new THREE.MeshStandardMaterial({ map: woodTexture('#5a3c20', 1), roughness: 0.9 });
   const metal = new THREE.MeshStandardMaterial({ map: metalTexture(1), roughness: 0.4, metalness: 0.8, color: 0xc9cdd2 });
 
-  const MAX = 10;
+
   const photos = await loadPhotos();
-  const N = Math.min(MAX, photos ? photos.length : 6);
+  const N = photos?.length ?? 6;
   const boards = [];
 
   for (let i = 0; i < N; i++) {
@@ -62,9 +62,10 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
     }
 
     // posts
+    const posts = [];
     for (const px of [-W / 2 + 0.3, W / 2 - 0.3]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, H + 0.6, 7), wood);
-      p.position.set(px, (H + 0.6) / 2, 0); p.castShadow = true; bg.add(p);
+      p.position.set(px, (H + 0.6) / 2, 0); p.castShadow = true; bg.add(p); posts.push(p);
     }
     // frame (back board)
     const frame = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, H + 0.5, 0.2), wood);
@@ -94,42 +95,48 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
 
     group.add(bg);
     if (collision) collision.add(baseX, baseZ, 1.2);
-    boards.push({
-      group: bg, image, plaqueMat, imgMat,
-      worldCenter: new THREE.Vector3(baseX, trackY + H / 2 + 0.6, baseZ),
-      photo: ph, highlighted: false,
-    });
+    const worldCenter = image.getWorldPosition(new THREE.Vector3());
+    function display(source, metadata) {
+      const ratio = source.width / source.height;
+      const w = Math.min(6.6, 5.4 * ratio);
+      const h = w / ratio;
+      image.scale.set(w / W, h / H, 1);
+      frame.scale.set((w + .5)/(W + .5), (h + .5)/(H + .5), 1);
+      image.position.y = frame.position.y = h / 2 + .6;
+      trim.scale.x = trimB.scale.x = (w + .6)/(W + .6);
+      trim.position.y = h + .85;
+      posts.forEach((post, index) => {
+        post.scale.y = (h + .6)/(H + .6);
+        post.position.set((index ? 1 : -1) * (w / 2 - .3), (h + .6)/2, 0);
+      });
+      plaque.scale.setScalar(Math.min(1, (w + .5)/W));
+      image.getWorldPosition(worldCenter);
+      imgMat.map.dispose();
+      imgMat.map = pixelArt(source);
+      plaqueMat.map.dispose();
+      plaqueMat.map = captionTexture(metadata.year ?? '', metadata.caption ?? '');
+    }
+    boards.push({ group: bg, image, imgMat, worldCenter, display, photo: ph, highlighted: false });
   }
 
-  // Async: if real photos exist, load their textures and swap them in.
-  if (photos) {
-    const loader = new THREE.TextureLoader();
-    photos.slice(0, N).forEach((p, i) => {
-      if (!p.file) return;
-      const url = `/assets/billboards/${encodeURIComponent(p.file)}`;
-      loader.load(
-        url,
-        (tex) => {
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.anisotropy = 8;
-          boards[i].imgMat.map = tex;
-          boards[i].imgMat.needsUpdate = true;
-          boards[i].plaqueMat.map = captionTexture(p.year || '', p.caption || '');
-          boards[i].plaqueMat.needsUpdate = true;
-          boards[i].photo = p;
-        },
-        undefined,
-        () => console.warn('[billboards] could not load', url)
-      );
-    });
-  }
+  const loader = new THREE.ImageLoader();
+  boards.forEach(board => {
+    const { file } = board.photo;
+    if (!file) return;
+    const url = '/assets/billboards/' + encodeURIComponent(file);
+    loader.load(url, source => {
+      if (!board.unlocked) board.display(source, board.photo);
+    }, undefined, () => console.warn('[billboards] could not load', url));
+  });
 
-  let current = -1;
+
   function update(viewerPos) {
     let nearest = -1, best = CAPTION_RANGE;
     for (let i = 0; i < boards.length; i++) {
       const d = boards[i].worldCenter.distanceTo(viewerPos);
       if (d < best) { best = d; nearest = i; }
+    }
+    for (let i = 0; i < boards.length; i++) {
       const hl = (i === nearest);
       if (hl !== boards[i].highlighted) {
         boards[i].highlighted = hl;
@@ -137,14 +144,13 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
         boards[i].imgMat.emissiveIntensity = hl ? 0.5 : 0;
       }
     }
-    if (nearest !== current) current = nearest;
     onCaption(nearest >= 0 ? boards[nearest].photo : null);
   }
 
   // Unlock exclusive content: decrypt manifest-private.json photos with the
   // given key and swap them onto the boards. Falls back to the public images
   // (already loaded above) if anything fails.
-  const loader = new THREE.TextureLoader();
+
   async function setEncryptionKey(key) {
     if (!key) return;
     let privatePhotos = [];
@@ -161,16 +167,14 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
       try {
         const blob = await fetchAndDecrypt(`/assets/billboards/${encodeURIComponent(p.privateFile)}`, key);
         const url = URL.createObjectURL(blob);
-        loader.load(url, (tex) => {
-          URL.revokeObjectURL(url);
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.anisotropy = 8;
-          board.imgMat.map = tex;
-          board.imgMat.needsUpdate = true;
-          board.plaqueMat.map = captionTexture(p.year || '', p.caption || '');
-          board.plaqueMat.needsUpdate = true;
+        try {
+          const source = await loader.loadAsync(url);
           board.photo = { ...board.photo, ...p };
-        });
+          board.display(source, board.photo);
+          board.unlocked = true;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
       } catch (e) {
         console.warn('[billboards] decrypt failed, keeping public image', p.privateFile, e);
       }
@@ -283,4 +287,26 @@ function captionTexture(year, caption) {
     const text = caption.length > 34 ? caption.slice(0, 33) + '…' : caption;
     ctx.fillText(text, 110, h / 2);
   });
+}
+
+// Reduce the palette on a square pixel grid before the GPU samples the board.
+function pixelArt(source) {
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 128 / Math.max(source.width, source.height));
+  canvas.width = Math.max(1, Math.round(source.width * scale));
+  canvas.height = Math.max(1, Math.round(source.height * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.filter = 'contrast(115%) saturate(135%)';
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    for (let j = i; j < i + 3; j++) pixels.data[j] = Math.round(pixels.data[j] / 24) * 24;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestMipmapLinearFilter;
+  return texture;
 }

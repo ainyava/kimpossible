@@ -6,7 +6,7 @@ import { CONFIG, pickColor } from '../config.js';
 import { MSG, encode, decode, makeProfile } from './protocol.js';
 import { createAvatar } from '../player/avatar.js';
 
-export function createNetClient(scene, { onCoaster, onInteract, onPeersChanged, onToast } = {}) {
+export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, onPeersChanged, onToast } = {}) {
   const peers = state.net.peers;
   let ws = null;
   const profile = { ...makeProfile(), color: '#7cf0c0' };
@@ -36,6 +36,7 @@ export function createNetClient(scene, { onCoaster, onInteract, onPeersChanged, 
     ws.onclose = () => {
       const was = state.net.connected;
       state.net.relayUp = false; state.net.connected = false;
+      if (was) onCar({ seats: [] });
       cleanupPeers();
       if (was) onPeersChanged?.();
       scheduleReconnect();
@@ -52,8 +53,10 @@ export function createNetClient(scene, { onCoaster, onInteract, onPeersChanged, 
 
   function handle(m) {
     switch (m.type) {
+      case 'car': onCar(m); break;
       case MSG.HELLO:
         state.net.id = m.id;
+        if (seated('solo')) onCar({ seats: [] });
         state.net.connected = true;
         for (const p of (m.peers || [])) ensurePeer(p.id, p.name, p.color);
         onPeersChanged?.();
@@ -71,7 +74,7 @@ export function createNetClient(scene, { onCoaster, onInteract, onPeersChanged, 
       case MSG.STATE: {
         ensurePeer(m.from, m.name, m.color);
         const p = peers.get(m.from);
-        p.snap = { pos: m.pos, yaw: m.yaw, moving: m.moving, boarded: m.boarded, recv: performance.now() };
+        p.snap = { pos: m.pos, yaw: m.yaw, moving: m.moving, rocket: m.rocket, onGround: m.onGround, boarded: m.boarded, recv: performance.now() };
         break;
       }
       case MSG.COASTER: onCoaster?.(m.from, { t: m.t, speed: m.speed }); break;
@@ -88,7 +91,7 @@ export function createNetClient(scene, { onCoaster, onInteract, onPeersChanged, 
   function removePeer(id) {
     const p = peers.get(id);
     if (!p) return;
-    scene.remove(p.avatar.group);
+    p.avatar.group.removeFromParent();
     peers.delete(id);
   }
   function cleanupPeers() { for (const id of [...peers.keys()]) removePeer(id); }
@@ -103,13 +106,18 @@ export function createNetClient(scene, { onCoaster, onInteract, onPeersChanged, 
         type: MSG.STATE,
         pos: [+P.pos.x.toFixed(2), +P.pos.y.toFixed(2), +P.pos.z.toFixed(2)],
         yaw: +P.facing.toFixed(3),
-        moving: P.moving,
+        moving: P.moving, rocket: P.rocket, onGround: P.onGround,
         boarded: state.coaster.boarded,
         name: profile.name,
         color: profile.color,
       });
     }
-    for (const p of peers.values()) {
+    for (const [id,p] of peers) {
+      if (seated(id)) continue;
+      if (p.avatar.group.parent !== scene) {
+        scene.attach(p.avatar.group);
+        p.avatar.group.scale.setScalar(1);
+      }
       if (p.snap) {
         p.avatar.update(p.snap, dt);
         p.avatar.group.visible = !p.snap.boarded;

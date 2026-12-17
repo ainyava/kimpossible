@@ -1,5 +1,6 @@
 // Kimpossible — bootstrap + main loop. Wires renderer, world, coaster, player, effects,
 // networking and HUD into a single render loop. See README for controls and deployment.
+import { createVehicles } from './player/vehicles.js';
 import * as THREE from 'three';
 import { createAvatar } from './player/avatar.js';
 import { CONFIG, pickColor } from './config.js';
@@ -113,6 +114,8 @@ async function main() {
 
   // ---- Networking ----
   const net = createNetClient(scene, {
+    onCar: message => vehicles.receive(message),
+    seated: id => vehicles.seated(id),
     onCoaster: (from, data) => {
       state.coaster.driverId = from;
       const localDriving = state.coaster.boarded && state.coaster.driverId === state.net.id;
@@ -132,16 +135,17 @@ async function main() {
   toy.group.rotation.y = state.player.facing;
   toy.group.position.copy(state.player.pos);
   scene.add(toy.group);
+  const vehicles = createVehicles(scene, heightAt, collision, controller, net, toy, hud);
   controller.update(0);
 
   // ---- Input: interact + click-to-lock ----
-  window.addEventListener('keydown', (e) => { if (e.code === 'KeyE') onInteractKey(); });
+  window.addEventListener('keydown', (e) => { if (!e.repeat && e.code === 'KeyE') onInteractKey(); });
   renderer.domElement.addEventListener('click', () => {
     if (state.started && !state.pointerLocked && state.mode === MODE.ROAM) controller.lock();
   });
 
   function onInteractKey() {
-    if (!state.started) return;
+    if (!state.started || vehicles.interact()) return;
     if (state.mode === MODE.ROAM) {
       const dz = Math.hypot(
         state.player.pos.x - station.boardZone.center.x,
@@ -202,10 +206,10 @@ async function main() {
     const entries = [];
     entries.push({
       name: net.profile.name, color: net.profile.color, me: true,
-      tag: state.coaster.boarded ? 'riding' : (state.mode === MODE.COASTER ? 'riding' : 'exploring'),
+      tag: state.mode === MODE.CAR ? 'in car' : state.coaster.boarded ? 'riding' : 'exploring',
     });
-    for (const [, p] of net.peers) {
-      entries.push({ name: p.profile.name, color: p.profile.color, me: false, tag: p.snap?.boarded ? 'riding' : 'exploring' });
+    for (const [id, p] of net.peers) {
+      entries.push({ name: p.profile.name, color: p.profile.color, me: false, tag: vehicles.seated(id) ? 'in car' : p.snap?.boarded ? 'riding' : 'exploring' });
     }
     hud.setPlayers(entries);
     hud.setNet(state.net.connected);
@@ -249,6 +253,8 @@ async function main() {
   function viewerPos() { return viewer.copy(camera.position); }
 
   function updatePrompt() {
+    const prompt = vehicles.prompt();
+    if (prompt) return hud.setPrompt(prompt);
     if (state.mode === MODE.ROAM) {
       const dx = state.player.pos.x - station.boardZone.center.x;
       const dz = state.player.pos.z - station.boardZone.center.z;
@@ -262,7 +268,7 @@ async function main() {
       } else if (dist < station.boardZone.radius) {
         hud.setPrompt('Climb the ladder to the platform · then press <b>E</b> to ride');
       } else {
-        hud.setPrompt(null);
+        hud.setPrompt(state.player.rocket ? 'Space rise · Q descend · WASD fly' : null);
       }
     } else {
       hud.setPrompt('<b>W</b>/<b>↑</b> throttle · <b>S</b>/<b>↓</b> brake · <b>E</b> to get off');
@@ -297,8 +303,11 @@ async function main() {
 
     let effectSpeed = 0;
 
+    const carSpeed = vehicles.update(dt);
     if (state.started) {
-      if (state.mode === MODE.ROAM) {
+      if (state.mode === MODE.CAR) {
+        effectSpeed = carSpeed;
+      } else if (state.mode === MODE.ROAM) {
         const distance = controller.update(dt);
         toy.group.visible = distance > .85;
         toy.group.position.copy(state.player.pos);
@@ -342,6 +351,7 @@ async function main() {
     updatePrompt();
     hud.tickCaption(dt);
     if (state.mode === MODE.COASTER) hud.setSpeed(cart.getSpeed() * 3.6, cart.getSpeed() / CONFIG.coaster.maxSpeed);
+    else if (state.mode === MODE.CAR) hud.setSpeed(carSpeed * 3.6, carSpeed / 20);
     else hud.hideSpeed();
 
     post.setSpeed(state.mode === MODE.COASTER ? cart.getSpeed() : 0);
@@ -363,7 +373,7 @@ async function main() {
 
   // Debug hook (handy for testing / tinkering in the console).
   if (typeof window !== 'undefined') {
-    window.__kim = { state, board, exitCoaster, cart, track, station, net, camera, scene, renderer, post };
+    window.__kim = { vehicles, billboards, state, board, exitCoaster, cart, track, station, net, camera, scene, renderer, post };
   }
 
   requestAnimationFrame(loop);

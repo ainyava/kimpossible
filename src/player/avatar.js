@@ -1,3 +1,4 @@
+import { rocketPack } from './vehicles.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture } from '../utils/assets.js';
@@ -86,9 +87,16 @@ export function createAvatar({ name, color }) {
     group.add(tag);
   }
 
+  const { pack: rockets, flames } = rocketPack();
+  rockets.position.set(0,.88,.42);
+  rockets.visible = false;
+  body.add(rockets);
   let phase = 0, stride = 0;
   function animate(player, dt) {
     const { climbing, boarded, moving, sprinting, onGround = true } = player;
+    rockets.visible = !!player.rocket && !boarded;
+    flames.visible = !onGround;
+    flames.scale.y = .94 + .1*Math.sin(phase*3);
     const jumping = !onGround && !climbing && !boarded;
     stride = damp(stride, moving || climbing ? 1 : 0, 14, dt);
     phase += dt * (climbing ? 8 : sprinting ? 14 : 10);
