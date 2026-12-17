@@ -7,6 +7,11 @@ import { barkTexture, foliageTexture, spriteTexture } from '../utils/assets.js';
 import { windUniforms } from '../effects/wind.js';
 import { mulberry32, fbm2D, smoothstep } from '../utils/math.js';
 import { CONFIG } from '../config.js';
+import { groveAt, trailOffset } from './terrain.js';
+
+function onTrail(x, z) {
+  return z > -30 && z < 420 && Math.abs(trailOffset(x, z)) < 4;
+}
 
 const WATER = CONFIG.world.waterLevel;
 
@@ -49,6 +54,14 @@ export function createForest(scene, { heightAt, isBlocked, collision }) {
   const TREE_COUNT = 1700;
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, TREE_COUNT);
   const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, TREE_COUNT);
+  const pineGeo = mergeGeometries([0, 1, 2].map(i =>
+    new THREE.ConeGeometry(3 - i * 0.55, 5, 8).translate(0, 6 + i * 2.2, 0)
+  ));
+  const pines = new THREE.InstancedMesh(pineGeo, canopyMat, TREE_COUNT);
+  pines.castShadow = pines.receiveShadow = true;
+  const needles = ['#205852', '#327866', '#256052'];
+  const autumn = ['#e49332', '#c34a29', '#eac34b', '#a93632'];
+  let pineCount = 0, broadCount = 0;
   trunks.castShadow = canopies.castShadow = true;
   trunks.receiveShadow = canopies.receiveShadow = true;
 
@@ -61,10 +74,10 @@ export function createForest(scene, { heightAt, isBlocked, collision }) {
     attempts++;
     const x = (rng() * 2 - 1) * (CONFIG.world.size - 40);
     const z = (rng() * 2 - 1) * (CONFIG.world.size - 40);
-    if (isBlocked(x, z)) continue;
+    if (onTrail(x, z) || isBlocked(x, z)) continue;
     // Noise-based clustering: denser "forest" clumps with natural meadow clearings.
     const dens = fbm2D(x * 0.004 + 10, z * 0.004 - 10, CONFIG.world.seed + 99, { octaves: 3 });
-    if (rng() > smoothstep((dens - 0.42) / 0.26)) continue;
+    if (rng() > smoothstep(THREE.MathUtils.clamp((dens - 0.42) / 0.26, 0, 1))) continue;
     const y = heightAt(x, z);
     if (y < WATER + 0.5) continue; // not in the lake
     const scale = 0.7 + rng() * 1.25;
@@ -78,18 +91,25 @@ export function createForest(scene, { heightAt, isBlocked, collision }) {
     dummy.scale.z *= 0.9 + rng() * 0.3;
     dummy.updateMatrix();
     trunks.setMatrixAt(placed, dummy.matrix);
-    canopies.setMatrixAt(placed, dummy.matrix);
-    canopyColor.set(greens[(rng() * greens.length) | 0]);
+    const grove = groveAt(x, z) + (dens - 0.5) * 120;
+    const pine = grove < -76;
+    const palette = pine ? needles : grove > 95 ? autumn : greens;
+    const crowns = pine ? pines : canopies;
+    const index = pine ? pineCount++ : broadCount++;
+    crowns.setMatrixAt(index, dummy.matrix);
+    canopyColor.set(palette[Math.floor(rng() * palette.length)]);
     canopyColor.offsetHSL(0, (rng() - 0.5) * 0.1, (rng() - 0.5) * 0.12);
-    canopies.setColorAt(placed, canopyColor);
+    crowns.setColorAt(index, canopyColor);
     if (collision) collision.add(x, z, 0.45 + scale * 0.35);
     placed++;
   }
-  trunks.count = canopies.count = placed;
+  trunks.count = placed;
+  canopies.count = broadCount;
+  pines.count = pineCount;
   trunks.instanceMatrix.needsUpdate = true;
   canopies.instanceMatrix.needsUpdate = true;
   if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
-  group.add(trunks, canopies);
+  group.add(trunks, canopies, pines);
 
   // ---- Rocks ----
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
@@ -101,7 +121,7 @@ export function createForest(scene, { heightAt, isBlocked, collision }) {
   for (let i = 0; i < ROCK_COUNT * 6 && rplaced < ROCK_COUNT; i++) {
     const x = (rng() * 2 - 1) * (CONFIG.world.size - 30);
     const z = (rng() * 2 - 1) * (CONFIG.world.size - 30);
-    if (isBlocked(x, z)) continue;
+    if (onTrail(x, z) || isBlocked(x, z)) continue;
     const y = heightAt(x, z);
     if (y < WATER + 0.3) continue;
     const s = 0.6 + rng() * 2.2;
@@ -151,7 +171,7 @@ export function createForest(scene, { heightAt, isBlocked, collision }) {
   for (let i = 0; i < GRASS_COUNT * 4 && gplaced < GRASS_COUNT; i++) {
     const x = (rng() * 2 - 1) * GRASS_RADIUS;
     const z = (rng() * 2 - 1) * GRASS_RADIUS;
-    if (isBlocked(x, z)) continue;
+    if (onTrail(x, z) || isBlocked(x, z)) continue;
     const y = heightAt(x, z);
     if (y < WATER + 0.6) continue;
     const s = 0.7 + rng() * 1.0;
@@ -169,6 +189,7 @@ export function createForest(scene, { heightAt, isBlocked, collision }) {
   grass.receiveShadow = true;
   group.add(grass);
 
+  plantFlowers(group, heightAt, rng);
   return { group, counts: { trees: placed, rocks: rplaced, grass: gplaced } };
 }
 
@@ -195,3 +216,51 @@ function grassBladeTexture() {
 
 // Expose foliage/sprite texture generators for particles that want them.
 export { foliageTexture, spriteTexture };
+
+// Crossed pixel sprites keep each bloom visible from both sides of the trail.
+function plantFlowers(group, heightAt, rng) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 12;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#418638';
+  ctx.fillRect(5, 4, 1, 8);
+  ctx.fillRect(3, 7, 2, 2);
+  ctx.fillRect(6, 6, 2, 2);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(3, 2, 5, 2);
+  ctx.fillRect(4, 1, 3, 4);
+  ctx.fillStyle = '#ffae32';
+  ctx.fillRect(5, 2, 1, 2);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.magFilter = THREE.NearestFilter;
+  const face = new THREE.PlaneGeometry(0.85, 0.85).translate(0, 0.38, 0);
+  const flowers = new THREE.InstancedMesh(
+    mergeGeometries([face, face.clone().rotateY(Math.PI / 2)]),
+    new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.42 }),
+    4800
+  );
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  let count = 0;
+  for (let patch = 0; patch < 240; patch++) {
+    const roadside = patch < 100;
+    const cz = roadside ? rng() ** 2 * 370 - 10 : rng() * 600 - 300;
+    const cx = roadside ? -trailOffset(0, cz) + (rng() < 0.5 ? -1 : 1) * (5 + rng() * 9)
+      : rng() * 600 - 300;
+    color.set(['#fff9df', '#ff8597', '#ffcf45', '#bea1ff'][patch % 4]);
+    for (let i = 0; i < 20; i++) {
+      const x = cx + rng() * 6 - 3, z = cz + rng() * 8 - 4;
+      const y = heightAt(x, z);
+      if (onTrail(x, z) || y < WATER + 0.45) continue;
+      dummy.position.set(x, y, z);
+      dummy.rotation.y = rng() * Math.PI;
+      dummy.scale.setScalar(0.55 + rng() * 0.65);
+      dummy.updateMatrix();
+      flowers.setMatrixAt(count, dummy.matrix);
+      flowers.setColorAt(count++, color);
+    }
+  }
+  flowers.count = count;
+  group.add(flowers);
+}
