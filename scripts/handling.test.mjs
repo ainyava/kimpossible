@@ -42,3 +42,25 @@ test('arrow controls steer, brake overrides throttle, and exit restores walking'
   vehicles.interact();
   assert.equal(state.mode, MODE.ROAM);
 });
+
+test('blue car can be driven while the red car has a different driver', () => {
+  const sent = [];
+  const vehicles = createVehicles(new Scene(), flat, createCollisionWorld(),
+    { driveCamera() {} }, { send(m) { sent.push(m); }, peers:new Map() },
+    { group:new Group(), animate() {} });
+  const [red, blue] = vehicles.cars;
+  state.player.pos.copy(blue.position);
+  vehicles.interact();
+  vehicles.receive({ carId:0, seats:[42], pose:[-10,4,0,0] });
+  assert.equal(vehicles.driving(), true);
+  state.keys.add('KeyW');
+  for (let i=0; i<30; i++) vehicles.update(dt);
+  state.keys.clear();
+  assert.ok(blue.position.z > 4);
+  assert.ok(red.position.x < -9);
+  assert.ok(sent.length && sent.every(m => m.carId === 1));
+  assert.equal(state.player.pos.distanceTo(blue.position), 0);
+  vehicles.interact();
+  assert.equal(state.mode, MODE.ROAM);
+  assert.ok(vehicles.seated(42));
+});

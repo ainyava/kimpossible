@@ -6,7 +6,7 @@ import { CONFIG, pickColor } from '../config.js';
 import { MSG, encode, decode, makeProfile } from './protocol.js';
 import { createAvatar } from '../player/avatar.js';
 
-export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, onPeersChanged, onToast } = {}) {
+export function createNetClient(scene, { onRace, onCar, seated, onCoaster, onInteract, onPeersChanged, onToast } = {}) {
   const peers = state.net.peers;
   let ws = null;
   const profile = { ...makeProfile(), color: '#7cf0c0' };
@@ -53,6 +53,7 @@ export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, o
 
   function handle(m) {
     switch (m.type) {
+      case "race": onRace(m); break;
       case 'car': onCar(m); break;
       case MSG.HELLO:
         state.net.id = m.id;
@@ -74,7 +75,7 @@ export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, o
       case MSG.STATE: {
         ensurePeer(m.from, m.name, m.color, m.gender);
         const p = peers.get(m.from);
-        p.snap = { pos: m.pos, yaw: m.yaw, moving: m.moving,
+        p.snap = { activities: m.activities, pos: m.pos, yaw: m.yaw, moving: m.moving,
           sprinting: m.sprinting, climbing: m.climbing, emote: m.emote,
           rocket: m.rocket, onGround: m.onGround, boarded: m.boarded, recv: performance.now() };
         break;
@@ -106,6 +107,7 @@ export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, o
       const P = state.player;
       send({
         type: MSG.STATE,
+        activities: state.activities,
         pos: [+P.pos.x.toFixed(2), +P.pos.y.toFixed(2), +P.pos.z.toFixed(2)],
         yaw: +P.facing.toFixed(3),
         sprinting: P.sprinting, climbing: P.climbing, emote: P.emote,

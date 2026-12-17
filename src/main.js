@@ -1,3 +1,4 @@
+import { createActivities, fishingSpot } from './activities.js';
 import { createMemoryTrail } from './ui/memories.js';
 import { createLandmarks } from './world/landmarks.js';
 // Kimpossible — bootstrap + main loop. Wires renderer, world, coaster, player, effects,
@@ -68,6 +69,7 @@ async function main() {
 
   // Forest/props must avoid the spawn/station clearings, the track corridor and the water.
   const isBlocked = (x, z) =>
+    Math.hypot(x - fishingSpot.x, z - fishingSpot.z) < 9 ||
     Math.hypot(x, z) < 52 ||
     Math.hypot(x - station.start.x, z - station.start.z) < 22 ||
     track.nearTrack(x, z, 8.5) ||
@@ -114,6 +116,7 @@ async function main() {
 
   // ---- Networking ----
   const net = createNetClient(scene, {
+    onRace: message => activities.receiveRace(message),
     onCar: message => vehicles.receive(message),
     seated: id => vehicles.seated(id),
     onCoaster: (from, data) => {
@@ -136,6 +139,7 @@ async function main() {
   scene.add(toy.group);
   const vehicles = createVehicles(scene, heightAt, collision, controller, net, toy, hud);
   const updateMemories = createMemoryTrail(billboards.boards, props, camera, controller, hud);
+  const activities = createActivities(scene, camera, vehicles, net, hud);
   controller.update(0);
 
   // ---- Input: interact + click-to-lock ----
@@ -361,6 +365,7 @@ async function main() {
     props.update(dt, phase.night);
     updateLandmarks(dt);
     if (state.started) updateMemories();
+    if (state.started) activities.update();
     billboards.update(viewerPos());
 
     audio.setWind(windState.strength * 0.6 + Math.min(effectSpeed, 34) * 0.02);

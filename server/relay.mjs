@@ -1,6 +1,7 @@
 // Minimal WebSocket relay for 2+ players. Stateless snapshot relay: assigns ids, tracks
 // profiles, and forwards state/coaster/interact messages to everyone else in the room.
 // Run with: npm run server  (listens on PORT or 8080, binds 0.0.0.0 for LAN play).
+import { gates, atGate } from '../src/course.js';
 import { WebSocketServer } from 'ws';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8080;
@@ -13,14 +14,25 @@ const wss = new WebSocketServer({ host: HOST, port: PORT }, () => {
 /** @type {Map<WebSocket, {id:number, name:string, color:string, gender?:string}>} */
 const clients = new Map();
 let nextId = 1;
-let seats = [];
-let pose = [-2.1, 4, Math.PI, 0];
-
+const cars = [-2.1, 2.1].map((x, carId) => ({
+  type: 'car', carId, seats: [], pose: [x, 4, Math.PI, 0],
+}));
+const racers = new Map();
+let countdown;
+let racing = false;
+function endRace(winner = null) {
+  clearTimeout(countdown);
+  broadcast(null, { type: 'race', phase: 'end', drivers: [...racers.keys()], winner });
+  racers.clear();
+  racing = false;
+}
 function leaveCar(id) {
-  if (!seats.includes(id)) return;
-  if (seats[0] === id) pose[3] = 0;
-  seats = seats.filter(occupant => occupant !== id);
-  broadcast(null, { type: 'car', seats, pose });
+  const car = cars.find(c => c.seats.includes(id));
+  if (!car) return;
+  if (racers.has(id)) endRace();
+  if (car.seats[0] === id) car.pose[3] = 0;
+  car.seats = car.seats.filter(occupant => occupant !== id);
+  broadcast(null, car);
 }
 
 wss.on('connection', (ws) => {
@@ -31,25 +43,58 @@ wss.on('connection', (ws) => {
   const peers = [...clients.values()].filter((c) => c.id !== id && c.gender);
   send(ws, { type: 'hello', id, serverTime: Date.now(), peers });
 
-  send(ws, { type: 'car', seats, pose });
+  for (const car of cars) send(ws, car);
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
     const me = clients.get(ws);
     if (!me || !msg) return;
-    if (msg.type === 'seat') {
+    const car = cars.find(c => c.carId === (msg.carId ?? 0));
+    if (msg.type === 'seat' && car) {
       if (!msg.enter) leaveCar(id);
-      else if (!seats.includes(id) && seats.length < 2) {
-        seats.push(id);
-        broadcast(null, { type: 'car', seats, pose });
+      else if (!cars.some(c => c.seats.includes(id)) && car.seats.length < 2) {
+        car.seats.push(id);
+        broadcast(null, car);
       }
       return;
     }
-    if (msg.type === 'car') {
-      if (seats[0] !== id || !Array.isArray(msg.pose) || msg.pose.length !== 4 ||
+    if (msg.type === 'car' && car) {
+      if (car.seats[0] !== id || !Array.isArray(msg.pose) || msg.pose.length !== 4 ||
           !msg.pose.every(Number.isFinite) || Math.max(...msg.pose.slice(0,2).map(Math.abs)) > 612) return;
-      pose = msg.pose;
-      broadcast(ws, { type: 'car', seats, pose });
+      if (racers.has(id)) {
+        if (!racing) return;
+        const index = racers.get(id);
+        if (atGate(msg.pose[0], msg.pose[1], index)) {
+          if (index === gates.length) endRace(id);
+          else {
+            racers.set(id, index+1);
+            send(ws, { type:'race', phase:'gate', drivers:[id], index:index+1 });
+          }
+        }
+      }
+      car.pose = msg.pose;
+      broadcast(ws, car);
+      return;
+    }
+    if (msg.type === 'race') {
+      if (msg.action === 'cancel' && racers.has(id)) endRace();
+      if (msg.action === 'ready' && !racers.has(id) && cars.some(c => c.seats[0] === id)) {
+        const vehicle = cars.find(c => c.seats[0] === id);
+        if (!atGate(vehicle.pose[0],vehicle.pose[1],0)) {
+          send(ws, { type:'race', phase:'end', drivers:[id] });
+          return;
+        }
+        vehicle.pose = [gates[0].x, gates[0].z + (vehicle.carId ? 2 : -2), -Math.PI/2, 0];
+        broadcast(null, { ...vehicle, grid:true });
+        racers.set(id,1);
+        if (racers.size === 2) {
+          broadcast(null, { type:'race', phase:'countdown', drivers:[...racers.keys()] });
+          countdown = setTimeout(() => {
+            racing = true;
+            broadcast(null, { type:'race', phase:'go', drivers:[...racers.keys()] });
+          }, 3000);
+        }
+      }
       return;
     }
 

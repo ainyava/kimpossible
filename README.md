@@ -38,6 +38,10 @@ Open **http://localhost:5173**, click **Enter the forest**, and play.
 | Emote while standing still | `1` wave, `2` cheer, `3` dance, `4` nod |
 | Jump | `Space` |
 | Memory trail gallery | `G` to open or close, click a photo to enlarge, arrow keys to browse |
+| Enter or exit the nearest car | `E` |
+| Drive, steer and brake | `W/S`, `A/D`, `Space` |
+| Fish, race, hunt for treasure | `F`, `R`, `T` |
+| Stop activity | `X` |
 | Interact / Board / Exit coaster | `E` |
 | Coaster throttle | `W` / `↑` |
 | Coaster brake | `S` / `↓` |
@@ -45,6 +49,12 @@ Open **http://localhost:5173**, click **Enter the forest**, and play.
 ## Memory trail
 
 Follow the arrow in the upper left to find the campfire, Clover Mill, Pine Cabin and Ridge Light. The welcome arch unlocks your first photos automatically. Visit the other stops in any order on foot or by car. The gallery uses the billboard collection in manifest order. Discoveries are saved in this browser for this site. The world keeps moving while you browse.
+
+## Forest activities
+
+- **Race** — Take the red and blue cars near spawn. Each car seats a driver and a passenger. Both drivers press `R` and follow the arrow to the checkered gate. The cars line up automatically. After the countdown, drive through all 16 gates in order. The first driver back wins. With no peers connected, run the course solo.
+- **Fish** — Press `F` to find the lake bank. On foot, press `F` to cast and again within 1.5 seconds of the bite.
+- **Treasure** — Press `T` to track the map pieces at Clover Mill and Ridge Light. Friends can split up. Press `T` on foot near each marker, then open the chest by Pine Cabin.
 
 ## 🖼️ Add your life photos
 
