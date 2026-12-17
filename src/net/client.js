@@ -74,7 +74,9 @@ export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, o
       case MSG.STATE: {
         ensurePeer(m.from, m.name, m.color, m.gender);
         const p = peers.get(m.from);
-        p.snap = { pos: m.pos, yaw: m.yaw, moving: m.moving, rocket: m.rocket, onGround: m.onGround, boarded: m.boarded, recv: performance.now() };
+        p.snap = { pos: m.pos, yaw: m.yaw, moving: m.moving,
+          sprinting: m.sprinting, climbing: m.climbing, emote: m.emote,
+          rocket: m.rocket, onGround: m.onGround, boarded: m.boarded, recv: performance.now() };
         break;
       }
       case MSG.COASTER: onCoaster?.(m.from, { t: m.t, speed: m.speed }); break;
@@ -106,6 +108,7 @@ export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, o
         type: MSG.STATE,
         pos: [+P.pos.x.toFixed(2), +P.pos.y.toFixed(2), +P.pos.z.toFixed(2)],
         yaw: +P.facing.toFixed(3),
+        sprinting: P.sprinting, climbing: P.climbing, emote: P.emote,
         moving: P.moving, rocket: P.rocket, onGround: P.onGround,
         boarded: state.coaster.boarded,
         name: profile.name,

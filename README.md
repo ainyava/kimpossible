@@ -35,6 +35,7 @@ Open **http://localhost:5173**, click **Enter the forest**, and play.
 | Move | `W` `A` `S` `D` / arrows |
 | Sprint | `Shift` |
 | Orbit camera | Mouse (click to capture, `Esc` to release) |
+| Emote while standing still | `1` wave, `2` cheer, `3` dance, `4` nod |
 | Jump | `Space` |
 | Memory trail gallery | `G` to open or close, click a photo to enlarge, arrow keys to browse |
 | Interact / Board / Exit coaster | `E` |

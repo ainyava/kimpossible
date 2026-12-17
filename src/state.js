@@ -22,6 +22,7 @@ export const state = {
     climbing: false,
     sprinting: false,
     moving: false,
+    emote: null,
     rocket: false,
     color: '#7cf0c0',
     name: 'You',

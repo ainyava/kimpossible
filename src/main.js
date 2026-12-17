@@ -291,6 +291,22 @@ async function main() {
     camera.updateProjectionMatrix();
   }
 
+  const gestures = {
+    Digit1: ['wave', 2], Digit2: ['cheer', 2.4],
+    Digit3: ['dance', 4], Digit4: ['nod', 1.4],
+  };
+  function canEmote() {
+    const p = state.player;
+    return state.started && state.mode === MODE.ROAM && p.onGround && !p.moving && !p.climbing;
+  }
+  window.addEventListener('keydown', e => {
+    const gesture = gestures[e.code];
+    if (!gesture || e.repeat || e.altKey || e.ctrlKey || e.metaKey ||
+        !canEmote() || document.querySelector('dialog[open]')) return;
+    const [name, duration] = gesture;
+    state.player.emote = { name, duration, time: 0 };
+  });
+
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -300,6 +316,11 @@ async function main() {
     let effectSpeed = 0;
 
     const carSpeed = vehicles.update(dt);
+    const emote = state.player.emote;
+    if (emote) {
+      emote.time += dt;
+      if (!canEmote() || emote.time >= emote.duration) state.player.emote = null;
+    }
     if (state.started) {
       if (state.mode === MODE.CAR) {
         effectSpeed = carSpeed;
@@ -309,6 +330,7 @@ async function main() {
         toy.group.position.copy(state.player.pos);
         const turn = state.player.facing - toy.group.rotation.y;
         toy.group.rotation.y += damp(0, Math.atan2(Math.sin(turn), Math.cos(turn)), 18, dt);
+        if (!canEmote()) state.player.emote = null;
         toy.animate(state.player, dt);
         effectSpeed = state.player.vel.length();
         // footstep cadence

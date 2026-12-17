@@ -125,7 +125,8 @@ export function createAvatar({ name, color, gender }) {
   rockets.position.set(0,.88,.42);
   rockets.visible = false;
   body.add(rockets);
-  let phase = 0, stride = 0;
+  const headRest = head.position.y;
+  let phase = 0, stride = 0, breath = 0;
   function animate(player, dt) {
     const { climbing, boarded, moving, sprinting, onGround = true } = player;
     rockets.visible = !!player.rocket && !boarded;
@@ -135,15 +136,41 @@ export function createAvatar({ name, color, gender }) {
     stride = damp(stride, moving || climbing ? 1 : 0, 14, dt);
     phase += dt * (climbing ? 8 : sprinting ? 14 : 10);
     const swing = Math.sin(phase) * stride;
-    body.position.y = boarded ? 0 : Math.abs(swing) * .052;
+    breath += dt * 2.5;
+    const gesture = player.emote;
+    const t = Number.isFinite(gesture?.time) ? gesture.time : 0;
+    const beat = Math.sin(t * Math.PI * 4);
+    const dance = gesture?.name === 'dance' ? Math.sin(t * Math.PI * 2) : 0;
+    const cheer = gesture?.name === 'cheer';
+    const nod = gesture?.name === 'nod';
+    const idle = !moving && !jumping && !climbing && !gesture;
+    // Seating snaps immediately, including when boarding with a zero-length frame.
+    const blend = boarded ? 1 : 1 - Math.exp(-19 * dt);
+    body.position.y = boarded ? 0 : Math.abs(swing) * .052 +
+      (cheer ? .2 * Math.max(0, beat) : .04 * Math.abs(dance));
+    body.rotation.z += (-dance * .12 - body.rotation.z) * blend;
+    body.rotation.y += (dance * .38 - body.rotation.y) * blend;
+    head.rotation.x += ((nod ? -.23 * (1 - Math.cos(t * 10)) : 0) - head.rotation.x) * blend;
+    head.position.y = headRest + (idle && !boarded ? .012 * Math.sin(breath) : 0);
     tail.rotation.x = boarded ? 0 : -.24 * Math.abs(swing);
     tail.rotation.z = boarded ? 0 : .18 * swing;
     head.rotation.z = boarded ? 0 : swing * .045;
     for (let i = 0; i < 2; i++) {
       const step = i ? swing : -swing;
-      legs[i].rotation.x = boarded ? 1.48 : jumping ? (i ? .84 : -.4) : step * .7;
-      arms[i].rotation.x = boarded ? 1.25 : climbing ? 2.6 - step*.5 : jumping ? 1.9 : -step*.78;
-      arms[i].rotation.z = (i ? 1 : -1) * (jumping ? .65 : .07);
+      const side = i ? 1 : -1;
+      const leg = boarded ? 1.48 : jumping ? (i ? .84 : -.4) :
+        step * (sprinting ? .96 : .7) + Math.max(0, side * dance) * .72;
+      let reach = boarded ? 1.25 : climbing ? 2.6 - step*.5 : jumping ? 1.9 : -step*.78;
+      let spread = jumping ? .65 : .07;
+      if (gesture?.name === 'wave' && i) spread = 2.27 + .42 * beat;
+      if (cheer) spread = 2.18 + .32 * beat;
+      if (gesture?.name === 'dance') {
+        spread = 1.42 + side * dance * .82;
+        reach = .45 * beat;
+      }
+      legs[i].rotation.x += (leg - legs[i].rotation.x) * blend;
+      arms[i].rotation.x += (reach - arms[i].rotation.x) * blend;
+      arms[i].rotation.z += (side * spread - arms[i].rotation.z) * blend;
     }
   }
 
