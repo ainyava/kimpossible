@@ -22,5 +22,5 @@
 #memories section button:disabled { color:#aac7b6; border-color:#54766d; min-height:100px }
 #trail, #memories button:enabled { cursor:pointer }
 #memories button:enabled:is(:hover,:focus-visible), #trail:hover { background:#25685a }
-#memories img { width:100%; aspect-ratio:4/3; object-fit:cover }
+#memories img { image-rendering:pixelated; width:100%; aspect-ratio:4/3; object-fit:cover }
 #memories article img { display:block; height:calc(90dvh - 200px); min-height:120px; object-fit:contain; margin-top:8px; background:#081f1d }

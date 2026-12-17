@@ -46,7 +46,10 @@ export function createMemoryTrail(boards, props, camera, controller, hud) {
     const button = document.createElement('button');
     const image = new Image();
     image.alt = label || stop.name;
-    const fallback = () => board.imgMat.map.image.toDataURL();
+    const fallback = () => {
+      const source = board.imgMat.map.image;
+      return source.src || source.toDataURL();
+    };
     image.onerror = () => {
       image.onerror = null;
       image.src = fallback();

@@ -116,7 +116,7 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
       plaque.scale.setScalar(Math.min(1, (w + .5)/W));
       image.getWorldPosition(worldCenter);
       imgMat.map.dispose();
-      imgMat.map = pixelArt(source);
+      imgMat.map = photoTexture(source);
       plaqueMat.map.dispose();
       plaqueMat.map = captionTexture(metadata.year ?? '', metadata.caption ?? '');
     }
@@ -226,60 +226,9 @@ function captionTexture(year, caption) {
   });
 }
 
-// Reduce the palette on a square pixel grid before the GPU samples the board.
-function pixelArt(source) {
-  const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 208 / Math.max(source.width, source.height));
-  canvas.width = Math.max(1, Math.round(source.width * scale));
-  canvas.height = Math.max(1, Math.round(source.height * scale));
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  // Smooth texture inside shapes while keeping features like glasses and smiles.
-  const { width, height } = canvas;
-  const pixels = ctx.getImageData(0, 0, width, height);
-  const rgb = pixels.data;
-  const luma = new Float32Array(width * height);
-  for (let i = 0; i < luma.length; i++) {
-    luma[i] = .299*rgb[4*i] + .587*rgb[4*i+1] + .114*rgb[4*i+2];
-  }
-  const shade = new Float32Array(luma.length);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      let sum = 0, weight = 0;
-      for (let v = Math.max(0,y-2); v <= Math.min(height-1,y+2); v++) {
-        for (let u = Math.max(0,x-2); u <= Math.min(width-1,x+2); u++) {
-          const value = luma[v*width+u];
-          const w = Math.max(0, 1 - Math.abs(value-luma[i])/42);
-          sum += value*w;
-          weight += w;
-        }
-      }
-      shade[i] = sum / weight;
-    }
-  }
-
-  // Ink the darker side of edges only. A shared brightness ramp avoids
-  // separate red, green and blue bands across faces.
-  const tones = [26, 54, 91, 135, 174, 211, 248];
-  for (let i = 0; i < shade.length; i++) {
-    const light = shade[i];
-    const x = i % width;
-    const edge = Math.max(x ? shade[i-1] : light, x < width-1 ? shade[i+1] : light,
-      shade[i-width] ?? light, shade[i+width] ?? light) - light;
-    const ink = Math.min(1, Math.max(0, (edge-18)/42));
-    const tone = tones[Math.round(light * 6/255)];
-    const color = (channel, tint, outline) => {
-      const pigment = Math.round((rgb[4*i+channel]-luma[i])/12)*16;
-      return (tone + pigment + tint)*(1-ink) + outline*ink;
-    };
-    rgb[4*i] = color(0, 9, 36);
-    rgb[4*i+1] = color(1, 0, 25);
-    rgb[4*i+2] = color(2, 22 - tone*.16, 54);
-  }
-  ctx.putImageData(pixels, 0, 0);
-  const texture = new THREE.CanvasTexture(canvas);
+function photoTexture(source) {
+  const texture = new THREE.Texture(source);
+  texture.needsUpdate = true;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestMipmapLinearFilter;

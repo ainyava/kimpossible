@@ -12,7 +12,7 @@ OPTION A — EASIEST (drop-in, no editing)
      Supported types: .jpg .jpeg .png .webp
   The caption will be the file name (e.g. "01" or "summer-2015").
   For fast loading, export as WebP with the longest edge at 208 pixels.
-  This matches the in-game pixel art texture size.
+  Apply pixel art effects before export. The game displays files as provided.
 
 OPTION B — RICHEST (custom captions + years)
   Edit manifest.json in this folder and list your photos:
