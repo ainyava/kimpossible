@@ -1,7 +1,8 @@
 // Kimpossible — bootstrap + main loop. Wires renderer, world, coaster, player, effects,
 // networking and HUD into a single render loop. See README for controls and deployment.
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
+import { createAvatar } from './player/avatar.js';
+import { CONFIG, pickColor } from './config.js';
 import { state, MODE, setMode } from './state.js';
 import { heightAt, createTerrain } from './world/terrain.js';
 import { createEnvironment } from './world/environment.js';
@@ -35,17 +36,17 @@ async function main() {
   // ---- Renderer ----
   const canvas = document.createElement('canvas');
   document.getElementById('app').appendChild(canvas);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.render.pixelRatioMax));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.VSMShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = CONFIG.render.toneMappingExposure;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.3, 4000);
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 4000);
   camera.position.set(0, 6, 0);
 
   loading.set(0.04, 'Painting the sky…');
@@ -126,6 +127,12 @@ async function main() {
   });
   net.connect();
   state.player.color = net.profile.color;
+  const toy = createAvatar({ color: net.profile.color });
+  toy.group.name = 'local-player';
+  toy.group.rotation.y = state.player.facing;
+  toy.group.position.copy(state.player.pos);
+  scene.add(toy.group);
+  controller.update(0);
 
   // ---- Input: interact + click-to-lock ----
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyE') onInteractKey(); });
@@ -154,6 +161,12 @@ async function main() {
       return;
     }
     setMode(MODE.COASTER);
+    cart.group.add(toy.group);
+    toy.group.visible = true;
+    toy.group.scale.setScalar(.78);
+    toy.group.position.set(-.42, .83 - .54 * .78, .55);
+    toy.group.rotation.y = Math.PI;
+    toy.animate({ boarded: true }, 0);
     state.coaster.boarded = true;
     state.coaster.camYaw = 0;
     state.coaster.camPitch = 0;
@@ -174,6 +187,8 @@ async function main() {
       net.sendInteract({ action: 'release' });
     }
     setMode(MODE.ROAM);
+    scene.add(toy.group);
+    toy.group.scale.setScalar(1);
     state.coaster.boarded = false;
     const fr = track.frameAt(cart.getT());
     state.player.pos.set(station.exitPoint.x, station.exitPoint.y, station.exitPoint.z);
@@ -206,7 +221,9 @@ async function main() {
     refreshPlayerList();
     if (playerName) {
       net.profile.name = playerName;
-      net.profile.color = CONFIG.pickColor(playerName);
+      net.profile.color = pickColor(playerName);
+      state.player.color = net.profile.color;
+      toy.setColor(net.profile.color);
       // Update the network with the new profile
       net.send({ type: MSG.PROFILE, name: net.profile.name, color: net.profile.color });
     }
@@ -256,13 +273,15 @@ async function main() {
     rideSeat.copy(fr.pos)
       .addScaledVector(fr.up, CONFIG.coaster.cartHeight)
       .addScaledVector(fr.tan, 0.2);
-    camera.position.copy(rideSeat);
+
     camera.up.copy(fr.up);
 
     rideFwd.copy(fr.tan).applyAxisAngle(fr.up, state.coaster.camYaw);
-    rideLook.copy(rideSeat).add(rideFwd);
+    rideFwd.applyAxisAngle(fr.bin, state.coaster.camPitch);
+    camera.position.copy(rideSeat).addScaledVector(rideFwd, -3.8).addScaledVector(fr.up, .7);
+    rideLook.copy(rideSeat).addScaledVector(rideFwd, 1.5);
     camera.lookAt(rideLook);
-    camera.rotateOnWorldAxis(fr.bin, state.coaster.camPitch);
+
     camera.rotateOnWorldAxis(fr.tan, -fr.lean * 0.35);
 
     const targetFov = 72 + clamp(fr.speed / CONFIG.coaster.maxSpeed, 0, 1) * 20;
@@ -280,7 +299,12 @@ async function main() {
 
     if (state.started) {
       if (state.mode === MODE.ROAM) {
-        controller.update(dt);
+        const distance = controller.update(dt);
+        toy.group.visible = distance > .85;
+        toy.group.position.copy(state.player.pos);
+        const turn = state.player.facing - toy.group.rotation.y;
+        toy.group.rotation.y += damp(0, Math.atan2(Math.sin(turn), Math.cos(turn)), 18, dt);
+        toy.animate(state.player, dt);
         effectSpeed = state.player.vel.length();
         // footstep cadence
         stepDistance += effectSpeed * dt;
@@ -305,7 +329,7 @@ async function main() {
     updateWind(dt, { base: 0.25, speed: effectSpeed });
 
     lights.update(camera.position);
-    env.update(viewerPos());
+    env.update(camera.position, dt);
     particles.update(dt, { playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
     props.update(dt);
     billboards.update(viewerPos());
@@ -314,7 +338,7 @@ async function main() {
     audio.maybeBird(dt);
     audio.updateCoaster(dt, cart.getSpeed(), state.coaster.boarded);
 
-    hud.setCrosshair(state.pointerLocked && state.mode === MODE.ROAM);
+    hud.setCrosshair(false);
     updatePrompt();
     hud.tickCaption(dt);
     if (state.mode === MODE.COASTER) hud.setSpeed(cart.getSpeed() * 3.6, cart.getSpeed() / CONFIG.coaster.maxSpeed);

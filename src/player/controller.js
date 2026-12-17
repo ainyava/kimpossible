@@ -1,4 +1,4 @@
-// First-person controller: pointer lock + mouse look, WASD movement with acceleration,
+// Third-person controller: pointer lock + mouse look, WASD movement with acceleration,
 // sprint, jump, gravity and terrain follow. Drives the camera in ROAM mode. Mouse deltas
 // also feed the coaster ride-look angles (camYaw/camPitch) so look works in both modes.
 import * as THREE from 'three';
@@ -14,6 +14,31 @@ const _desired = new THREE.Vector3();
 export function createController(camera, { heightAt, collision, station }) {
   const dom = document.body;
   const P = CONFIG.player;
+  const focus = new THREE.Vector3(), back = new THREE.Vector3();
+  let distance = 4.1;
+
+  function follow(dt) {
+    const player = state.player;
+    focus.copy(player.pos);
+    focus.y += 1.22;
+    back.set(0, 0, 1).applyQuaternion(camera.quaternion);
+    let limit = 4.1;
+    const deck = station?.surfaces;
+    for (let d = 0.2; d <= limit; d += 0.15) {
+      const x = focus.x + back.x*d, y = focus.y + back.y*d, z = focus.z + back.z*d;
+      const underRoof = deck?.onDeck?.(x, z);
+      if (collision?.blocksCamera?.(x, y, z) ||
+          (underRoof && (Math.abs(y - deck.deckTop + .2) < .42 ||
+           (focus.y < deck.deckTop + 3.2 && y > deck.deckTop + 3))) ||
+          (back.y < .25 && heightAt(x, z) > y - .25)) {
+        limit = Math.max(.18, d - .2);
+        break;
+      }
+    }
+    distance = Math.min(limit, damp(distance, limit, 7, dt));
+    camera.position.copy(focus).addScaledVector(back, distance);
+    return distance;
+  }
 
   function onMouseMove(e) {
     if (!state.pointerLocked) return;
@@ -79,20 +104,18 @@ export function createController(camera, { heightAt, collision, station }) {
 
     // gravity + jump (disabled while climbing ladder)
     const onLadder = station?.surfaces?.onLadder(p.x, p.z, p.y) ?? false;
-    const climbing = onLadder && (k.has('KeyW') || k.has('KeyS') || k.has('ArrowUp') || k.has('ArrowDown'));
+    const ladder = station?.surfaces?.ladder;
+    const climbing = onLadder && (p.y < ladder.topY || fwd < 0) &&
+      (fwd > 0 || !state.player.onGround || p.y >= ladder.topY) &&
+      (fwd !== 0 || state.player.climbing) && !k.has('Space');
     state.player.climbing = climbing;
 
     if (climbing) {
-      const up = k.has('KeyW') || k.has('ArrowUp');
-      const down = k.has('KeyS') || k.has('ArrowDown');
-      if (up && !down) vel.y = P.climbSpeed;
-      else if (down && !up) vel.y = -P.climbSpeed;
-      else vel.y = -P.ladderSlide;
-      // keep the player centered on the ladder rails
-      const lad = station.surfaces.ladder;
-      p.x += (lad.x - p.x) * Math.min(1, 10 * dt);
-      vel.x *= 0.25;
-      vel.z *= 0.25;
+      vel.y = fwd * P.climbSpeed;
+      const grip = Math.min(1, 12 * dt);
+      p.x += (ladder.x - p.x) * grip;
+      p.z += (ladder.z - p.z) * grip;
+      vel.x = vel.z = 0;
     } else if (state.player.onGround && k.has('Space')) {
       vel.y = P.jumpSpeed;
     }
@@ -128,17 +151,21 @@ export function createController(camera, { heightAt, collision, station }) {
       if (canWalk(nx, nz)) { p.x = nx; p.z = nz; }
       else { vel.x = 0; vel.z = 0; }
     }
+    // Test the feet before falling so a long frame cannot skip a landing.
+    let groundY = station?.surfaces?.supportY(p.x, p.z, p.y) ?? heightAt(p.x, p.z);
+    groundY = Math.max(groundY, collision?.landingY(p, P.radius) ?? -Infinity);
     p.y += vel.y * dt;
-
-    let groundY = station?.surfaces?.supportY(p.x, p.z) ?? heightAt(p.x, p.z);
-    if (onLadder) {
-      const top = station.surfaces.ladder.topY;
-      if (p.y >= top - 0.2) groundY = Math.max(groundY, top);
+    if (climbing && p.y >= ladder.topY) {
+      p.set(station.surfaces.deckBounds.minX + P.radius + 0.02, ladder.topY, ladder.z);
+      groundY = ladder.topY;
+      state.player.climbing = false;
     }
     if (p.y <= groundY) { p.y = groundY; vel.y = 0; state.player.onGround = true; }
     else state.player.onGround = false;
 
-    camera.position.set(p.x, p.y + P.eyeHeight, p.z);
+    if (climbing) state.player.facing = -Math.PI / 2;
+    else if (moving) state.player.facing = Math.atan2(-_desired.x, -_desired.z);
+    return follow(dt);
   }
 
   function dispose() {

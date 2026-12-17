@@ -33,7 +33,7 @@ Open **http://localhost:5173**, click **Enter the forest**, and play.
 |---|---|
 | Move | `W` `A` `S` `D` / arrows |
 | Sprint | `Shift` |
-| Look | Mouse (click to capture, `Esc` to release) |
+| Orbit camera | Mouse (click to capture, `Esc` to release) |
 | Jump | `Space` |
 | Interact / Board / Exit coaster | `E` |
 | Coaster throttle | `W` / `↑` |
@@ -86,7 +86,7 @@ src/
   world/             environment, lighting, terrain, forest, props
   coaster/           track, cart, station
   billboards/        photo billboards (drop-in folder)
-  player/            first-person controller, remote avatars
+  player/            third-person controller, local and remote toy characters
   effects/           wind, particles, audio, postprocessing
   net/               WebSocket client + protocol
   ui/                HUD + loading screen

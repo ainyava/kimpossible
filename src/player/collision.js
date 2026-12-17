@@ -1,5 +1,5 @@
 // Static circle colliders in XZ with a spatial hash for fast queries.
-// Used by the first-person controller to slide along trees, props, track supports, etc.
+// Used by the player controller to slide along trees, props, track supports, etc.
 import { CONFIG } from '../config.js';
 
 const CELL = 14;
@@ -12,8 +12,8 @@ export function createCollisionWorld() {
     return `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
   }
 
-  function add(x, z, r) {
-    const c = { x, z, r };
+  function add(x, z, r, top = Infinity, bottom = -Infinity, halfX = 0, halfZ = 0) {
+    const c = { x, z, r, top, bottom, halfX, halfZ };
     const idx = circles.length;
     circles.push(c);
     const key = bucket(x, z);
@@ -38,11 +38,19 @@ export function createCollisionWorld() {
     for (let pass = 0; pass < 3; pass++) {
       let hit = false;
       forEachNearby(pos.x, pos.z, (c) => {
-        const dx = pos.x - c.x;
-        const dz = pos.z - c.z;
+        if (pos.y >= c.top - 1e-6 || pos.y + CONFIG.player.eyeHeight + 0.1 <= c.bottom) return;
+        // Closest point on a horizontal rail, or the center of a post.
+        const dx = pos.x - Math.max(c.x - c.halfX, Math.min(pos.x, c.x + c.halfX));
+        const dz = pos.z - Math.max(c.z - c.halfZ, Math.min(pos.z, c.z + c.halfZ));
         const minD = pr + c.r;
         const distSq = dx * dx + dz * dz;
-        if (distSq >= minD * minD || distSq < 1e-10) return;
+        if (distSq >= minD * minD) return;
+        if (distSq < 1e-10) {
+          if (c.halfX) pos.z += minD;
+          else pos.x += minD;
+          hit = true;
+          return;
+        }
         const dist = Math.sqrt(distSq);
         const push = minD - dist;
         pos.x += (dx / dist) * push;
@@ -64,6 +72,26 @@ export function createCollisionWorld() {
 
   return {
     add,
+    landingY(pos, pr) {
+      let floor = -Infinity;
+      forEachNearby(pos.x, pos.z, c => {
+        if (c.top <= pos.y + 1e-6 &&
+            Math.hypot(Math.max(0, Math.abs(pos.x - c.x) - c.halfX),
+                       Math.max(0, Math.abs(pos.z - c.z) - c.halfZ)) < c.r + pr)
+          floor = Math.max(floor, c.top);
+      });
+      return floor;
+    },
+    blocksCamera(x, y, z) {
+      let blocked = false;
+      forEachNearby(x, z, c => {
+        if (y < c.bottom - 0.2 || y > c.top + 0.2) return;
+        const dx = Math.max(0, Math.abs(x - c.x) - c.halfX);
+        const dz = Math.max(0, Math.abs(z - c.z) - c.halfZ);
+        if (dx * dx + dz * dz < (c.r + 0.2) ** 2) blocked = true;
+      });
+      return blocked;
+    },
     count: () => circles.length,
     resolve,
     move(pos, vel, dt, pr = CONFIG.player.radius) {

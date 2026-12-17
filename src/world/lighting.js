@@ -31,14 +31,14 @@ export function createLighting(scene, sunDir) {
   sun.shadow.camera.top = sh;
   sun.shadow.camera.bottom = -sh;
   sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.6;
-  sun.shadow.radius = 4;
+  sun.shadow.normalBias = 0.12;
+  sun.shadow.radius = 2;
 
   // Keep the shadow frustum centered on the player for crisp shadows wherever you roam.
   const follow = new THREE.Vector3(0, 0, 0);
   function update(playerPos) {
     follow.copy(playerPos);
-    sun.position.set(follow.x + sunDir.x * 140, sunDir.y * 160 + 40, follow.z + sunDir.z * 140);
+    sun.position.copy(follow).addScaledVector(sunDir, 160);
     sun.target.position.copy(follow);
     sun.target.updateMatrixWorld();
   }

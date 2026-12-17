@@ -1,66 +1,126 @@
-// Remote-player avatar: a lightweight procedural humanoid with a colored hat + nametag and a
-// simple walk cycle. Interpolates toward the latest network snapshot for smooth remote motion.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture } from '../utils/assets.js';
 import { damp } from '../utils/math.js';
 
+// Merge the little colored bricks on each joint into a single draw call.
 export function createAvatar({ name, color }) {
   const group = new THREE.Group();
-  const col = new THREE.Color(color);
+  const body = new THREE.Group();
+  group.add(body);
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
+  const ink = 0x242239, hair = 0x502e32, skin = 0xffb77d, white = 0xfff1cb;
+  const pack = 0xc04928, gold = 0xffab32;
+  const accents = [];
 
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe7bd95, roughness: 0.85 });
-  const shirt = new THREE.MeshStandardMaterial({ color: 0xc94f3a, roughness: 0.7 });
-  const pants = new THREE.MeshStandardMaterial({ color: 0x36456a, roughness: 0.85 });
-  const hatMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, emissive: col, emissiveIntensity: 0.2 });
-
-  const legL = limb(pants, 0.18, 0.85); legL.position.set(-0.13, 0.85, 0);
-  const legR = limb(pants, 0.18, 0.85); legR.position.set(0.13, 0.85, 0);
-  const armL = limb(shirt, 0.13, 0.6); armL.position.set(-0.34, 1.42, 0);
-  const armR = limb(shirt, 0.13, 0.6); armR.position.set(0.34, 1.42, 0);
-  const torso = mesh(new THREE.BoxGeometry(0.52, 0.58, 0.3), shirt); torso.position.y = 1.16;
-  const head = mesh(new THREE.SphereGeometry(0.2, 16, 16), skin); head.position.y = 1.62;
-  const hat = mesh(new THREE.SphereGeometry(0.215, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2), hatMat); hat.position.y = 1.62;
-
-  group.add(legL, legR, armL, armR, torso, head, hat);
-
-  const tag = nameTag(name, color);
-  tag.position.set(0, 2.02, 0);
-  group.add(tag);
-
-  let phase = 0;
-  function update(snap, dt) {
-    group.position.x = damp(group.position.x, snap.pos[0], 12, dt);
-    group.position.y = damp(group.position.y, snap.pos[1], 12, dt);
-    group.position.z = damp(group.position.z, snap.pos[2], 12, dt);
-
-    // shortest-arc yaw smoothing
-    let dy = snap.yaw - group.rotation.y;
-    while (dy > Math.PI) dy -= Math.PI * 2;
-    while (dy < -Math.PI) dy += Math.PI * 2;
-    group.rotation.y += damp(0, dy, 14, dt);
-
-    const moving = snap.moving ? 1 : 0;
-    phase += dt * (4 + moving * 5);
-    const sw = Math.sin(phase) * 0.55 * moving;
-    legL.rotation.x = sw; legR.rotation.x = -sw;
-    armL.rotation.x = -sw * 0.8; armR.rotation.x = sw * 0.8;
-    group.position.y += Math.abs(Math.sin(phase)) * 0.035 * moving; // subtle bob
+  function joint(x, y, bricks) {
+    const ranges = [];
+    let offset = 0;
+    const geometry = mergeGeometries(bricks.map(([paint, x, y, z, w, h, d]) => {
+      const box = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+      const count = box.attributes.position.count;
+      const rgb = new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3);
+      const c = new THREE.Color(paint ?? color);
+      for (let i = 0; i < count; i++) rgb.setXYZ(i, c.r, c.g, c.b);
+      if (paint == null) ranges.push([offset, offset + count]);
+      offset += count;
+      box.setAttribute('color', rgb);
+      return box;
+    }));
+    if (ranges.length) accents.push({ geometry, ranges });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.position.set(x, y, 0);
+    body.add(mesh);
+    return mesh;
   }
 
-  return { group, update, setColor(c) { col.set(c); } };
-}
+  joint(0, 0, [
+    [ink, 0, .56, 0, .51, .19, .35],
+    [null, 0, .85, 0, .54, .52, .36],
+    [white, 0, .86, -.185, .045, .44, .03],
+    [gold, 0, 1.1, 0, .61, .12, .43],
+    [pack, 0, .84, .25, .48, .48, .23],
+    [gold, 0, .97, .29, .5, .15, .2],
+    [ink, 0, .86, .38, .11, .13, .04],
+    [white, 0, .87, .41, .07, .06, .03],
+    [hair, 0, .71, .37, .36, .055, .025],
+  ]);
+  const face = [
+    [skin, 0, 0, 0, .69, .54, .58],
+    [hair, 0, .08, .21, .73, .49, .24],
+    [hair, 0, .23, 0, .75, .19, .64],
+    [null, 0, .34, 0, .82, .18, .74],
+    [null, 0, .46, 0, .67, .1, .61],
+    [ink, 0, .28, -.39, .78, .065, .29],
+    [white, 0, .39, -.378, .16, .15, .025],
+    [gold, 0, .39, -.4, .08, .08, .025],
+    [ink, 0, .31, .38, .29, .06, .04],
+    [hair, 0, -.14, -.301, .13, .035, .03],
+  ];
+  for (const s of [-1, 1]) face.push(
+    [hair, s*.31, .08, -.12, .1, .25, .38],
+    [skin, s*.36, -.05, 0, .09, .14, .14],
+    [ink, s*.15, 0, -.3, .085, .14, .035],
+    [white, s*.15, .035, -.322, .035, .04, .015],
+    [0xe47a60, s*.236, -.095, -.3, .09, .045, .025],
+    [hair, s*.21, -.16, .24, .13, .12, .14]
+  );
+  const head = joint(0, 1.4, face);
+  const arms = [], legs = [];
+  for (const s of [-1, 1]) {
+    arms.push(joint(.378*s, 1.04, [
+      [null, 0, -.14, 0, .2, .36, .29],
+      [white, 0, -.315, 0, .21, .08, .3],
+      [skin, 0, -.44, 0, .19, .18, .23],
+    ]));
+    legs.push(joint(.145*s, .54, [
+      [0x324470, 0, -.19, 0, .235, .4, .28],
+      [ink, 0, -.43, -.05, .26, .16, .4],
+      [white, 0, -.51, -.05, .27, .06, .41],
+    ]));
+  }
+  if (name) {
+    const tag = nameTag(name, color);
+    tag.position.y = 2.15;
+    group.add(tag);
+  }
 
-function limb(mat, w, h) {
-  const g = new THREE.Group();
-  const m = mesh(new THREE.BoxGeometry(w, h, w), mat);
-  m.position.y = -h / 2;
-  g.add(m);
-  return g;
-}
-function mesh(geo, mat) {
-  const m = new THREE.Mesh(geo, mat);
-  m.castShadow = true;
-  return m;
+  let phase = 0, stride = 0;
+  function animate(player, dt) {
+    const { climbing, boarded, moving, sprinting, onGround = true } = player;
+    const jumping = !onGround && !climbing && !boarded;
+    stride = damp(stride, moving || climbing ? 1 : 0, 14, dt);
+    phase += dt * (climbing ? 8 : sprinting ? 14 : 10);
+    const swing = Math.sin(phase) * stride;
+    body.position.y = boarded ? 0 : Math.abs(swing) * .052;
+    head.rotation.z = boarded ? 0 : swing * .045;
+    for (let i = 0; i < 2; i++) {
+      const step = i ? swing : -swing;
+      legs[i].rotation.x = boarded ? 1.48 : jumping ? (i ? .84 : -.4) : step * .7;
+      arms[i].rotation.x = boarded ? 1.25 : climbing ? 2.6 - step*.5 : jumping ? 1.9 : -step*.78;
+      arms[i].rotation.z = (i ? 1 : -1) * (jumping ? .65 : .07);
+    }
+  }
+
+  function update(snap, dt) {
+    group.position.lerp(target.fromArray(snap.pos), 1 - Math.exp(-12 * dt));
+    const dy = snap.yaw - group.rotation.y;
+    group.rotation.y += damp(0, Math.atan2(Math.sin(dy), Math.cos(dy)), 14, dt);
+    animate(snap, dt);
+  }
+  const target = new THREE.Vector3();
+  function setColor(value) {
+    const c = new THREE.Color(value);
+    for (const { geometry, ranges } of accents) {
+      const rgb = geometry.attributes.color;
+      for (const [start, end] of ranges) {
+        for (let i = start; i < end; i++) rgb.setXYZ(i, c.r, c.g, c.b);
+      }
+      rgb.needsUpdate = true;
+    }
+  }
+  return { group, update, animate, setColor };
 }
 
 function nameTag(name, color) {

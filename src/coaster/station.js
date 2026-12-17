@@ -55,6 +55,8 @@ export function createStation(scene, { track, heightAt, collision }) {
   for (const s of segs) {
     const ax = start.x + s.from[0], az = start.z + s.from[1];
     const bx = start.x + s.to[0], bz = start.z + s.to[1];
+    collision?.add((ax + bx) / 2, (az + bz) / 2, 0.07, deckTop + railH + 0.1,
+      deckTop, Math.abs(ax - bx) / 2, Math.abs(az - bz) / 2);
     const len = Math.hypot(bx - ax, bz - az);
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, railH, len), post);
     rail.position.set((ax + bx) / 2, deckY + railH / 2 + 0.2, (az + bz) / 2);
@@ -102,15 +104,15 @@ export function createStation(scene, { track, heightAt, collision }) {
   if (collision) {
     // Corner posts only — leave ladder approach open.
     for (const sx of [-HALF, HALF]) for (const sz of [-HALF, HALF]) {
-      collision.add(start.x + sx, start.z + sz, 0.45);
+      collision.add(start.x + sx, start.z + sz, 0.14, roofY, deckY);
     }
   }
 
   const deckBounds = {
-    minX: start.x - HALF + 0.15,
-    maxX: start.x + HALF - 0.15,
-    minZ: start.z - HALF + 0.15,
-    maxZ: start.z + HALF - 0.15,
+    minX: start.x - HALF,
+    maxX: start.x + HALF,
+    minZ: start.z - HALF,
+    maxZ: start.z + HALF,
   };
 
   const ladder = {
@@ -141,9 +143,9 @@ export function createStation(scene, { track, heightAt, collision }) {
       return inRect(x, z, ladder.x, ladder.z, ladder.halfD + 0.8, ladder.halfW + 0.6);
     },
 
-    supportY(x, z) {
+    supportY(x, z, feetY) {
       let y = heightAt(x, z);
-      if (surfaces.onDeck(x, z)) y = Math.max(y, deckTop);
+      if (feetY >= deckTop - 1e-6 && surfaces.onDeck(x, z)) y = Math.max(y, deckTop);
       return y;
     },
   };

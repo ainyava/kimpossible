@@ -2,6 +2,7 @@
 // Uses Three's atmospheric scattering Sky shader for a realistic daytime dome, bakes it into
 // a PMREM environment map for PBR reflections, and adds a sun direction shared with lighting.
 import * as THREE from 'three';
+import { createMountains } from './mountains.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { deg } from '../utils/math.js';
 import { CONFIG } from '../config.js';
@@ -26,7 +27,7 @@ function createSunSprite() {
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    depthTest: false,
+    depthTest: true,
     fog: false,
     toneMapped: false,
   });
@@ -49,11 +50,13 @@ export function createEnvironment(renderer, scene) {
   u.mieCoefficient.value = 0.0032;
   u.mieDirectionalG.value = 0.72;
   u.showSunDisc.value = 0;
-  // Three.js Sky ships with dense chalky clouds by default — keep only soft wisps.
-  u.cloudCoverage.value = 0.1;
-  u.cloudDensity.value = 0.18;
+  // Draw the expensive sky after opaque geometry so hidden pixels fail depth testing.
+  sky.renderOrder = 1000;
+  u.cloudCoverage.value = 0.32;
+  u.cloudDensity.value = 0.48;
   u.cloudElevation.value = 0.6;
-  u.cloudScale.value = 0.00025;
+  u.cloudScale.value = 0.0012;
+  u.cloudSpeed.value = 0.000003;
 
   // Warm afternoon sun — lower elevation keeps the glare band smaller.
   const elevation = 22;
@@ -83,6 +86,7 @@ export function createEnvironment(renderer, scene) {
   const fogColor = new THREE.Color(skyCfg.fog);
   scene.fog = new THREE.Fog(fogColor, CONFIG.render.fogNear, CONFIG.render.fogFar);
   scene.background = fogColor; // fallback behind the sky dome edges
+  scene.add(createMountains(sunDir));
 
   // Subtle haze plane near the horizon for depth (cheap volumetric feel).
   const haze = new THREE.Mesh(
@@ -94,7 +98,9 @@ export function createEnvironment(renderer, scene) {
   scene.add(haze);
 
   const sunAnchor = new THREE.Vector3();
-  function update(viewerPos) {
+  function update(viewerPos, dt) {
+    sky.position.copy(viewerPos);
+    u.time.value += dt;
     sunAnchor.copy(viewerPos).addScaledVector(sunDir, 2800);
     sunSprite.position.copy(sunAnchor);
   }

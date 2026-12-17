@@ -52,7 +52,7 @@ export function createPostprocessing(renderer, scene, camera) {
   return {
     composer,
     bloom,
-    setSize(w, h) { composer.setSize(w, h); bloom.setSize(w, h); },
+    setSize(w, h) { composer.setSize(w, h); },
     // small bloom kick with coaster speed for a sense of velocity
     setSpeed(speed) { bloom.strength = 0.04 + Math.min(speed, 34) / 34 * 0.1; },
   };

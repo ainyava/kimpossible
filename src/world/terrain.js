@@ -61,7 +61,27 @@ export function createTerrain(scene) {
   }
   geo.computeVertexNormals();
 
+  // Bake broad patches into the mesh once. Keep the small grass texels crisp.
+  map.magFilter = THREE.NearestFilter;
+  const colors = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+  const tint = new THREE.Color();
+  const meadow = new THREE.Color(0.65, 0.81, 0.72);
+  const dry = new THREE.Color(1.32, 0.94, 0.71);
+  const stone = new THREE.Color(1.45, 0.62, 1.65);
+  const sand = new THREE.Color(2.1, 0.92, 1.26);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
+    const patch = fbm2D(x * 0.027, z * 0.027, CONFIG.world.seed + 75, { octaves: 3 });
+    const slope = 1 - geo.attributes.normal.getY(i);
+    const shore = insideMask(y - CONFIG.world.waterLevel, 0.4, 2 + patch * 2);
+    tint.copy(meadow).lerp(dry, edgeMask(patch, 0.28, 0.76))
+      .lerp(sand, shore).lerp(stone, edgeMask(slope, 0.04, 0.17));
+    colors.setXYZ(i, tint.r, tint.g, tint.b);
+  }
+  geo.setAttribute('color', colors);
+
   const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
     map,
     normalMap: normal,
     roughness: 0.96,

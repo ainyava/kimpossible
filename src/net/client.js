@@ -102,7 +102,7 @@ export function createNetClient(scene, { onCoaster, onInteract, onPeersChanged, 
       send({
         type: MSG.STATE,
         pos: [+P.pos.x.toFixed(2), +P.pos.y.toFixed(2), +P.pos.z.toFixed(2)],
-        yaw: +P.yaw.toFixed(3),
+        yaw: +P.facing.toFixed(3),
         moving: P.moving,
         boarded: state.coaster.boarded,
         name: profile.name,

@@ -133,7 +133,15 @@ export function createTrack(scene, { heightAt, collision }) {
     footing.castShadow = true;
     group.add(col, footing);
     supports.push(col);
-    if (collision) collision.add(fr.pos.x, fr.pos.z, 0.55);
+    collision?.add(fr.pos.x, fr.pos.z, 0.16, groundY + h);
+    collision?.add(fr.pos.x, fr.pos.z, 0.43, groundY + 0.3);
+    // A transverse steel cap carries both rails over the narrow mast.
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 0.32), colMat);
+    cap.position.copy(fr.pos);
+    cap.position.y = top - 0.11;
+    cap.rotation.y = Math.atan2(-fr.bin.z, fr.bin.x);
+    cap.castShadow = true;
+    group.add(cap);
   }
 
   // ---- Sampled XZ polyline for fast distance queries (forest scatter, etc.) ----

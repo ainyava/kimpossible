@@ -10,15 +10,15 @@ export const CONFIG = {
 
   player: {
     eyeHeight: 1.7,
-    walkSpeed: 7.5,
-    sprintSpeed: 13.5,
-    accel: 12.0,
+    walkSpeed: 4.2,
+    sprintSpeed: 8.5,
+    accel: 22.0,
     airAccel: 3.0,
     jumpSpeed: 7.2,
     gravity: 22.0,
     radius: 0.45,
     maxFall: 40,
-    climbSpeed: 4.8,
+    climbSpeed: 2.6,
     ladderSlide: 1.8,
   },
 
@@ -43,7 +43,7 @@ export const CONFIG = {
   },
 
   render: {
-    pixelRatioMax: 2,
+    pixelRatioMax: 1.25,
     shadowMapSize: 2048,
     fogNear: 60,
     fogFar: 460,
@@ -57,7 +57,7 @@ export const CONFIG = {
     mid: '#6a9ec4',
     horizon: '#c4a870',
     sun: '#e8a860',
-    fog: '#9a9688',
+    fog: '#b2c4cd',
     ground: '#3d6234',
   },
 
