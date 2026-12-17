@@ -125,7 +125,10 @@ function buildArch() {
   const signTex = canvasTexture(512, 192, (ctx, w, h) => {
     ctx.fillStyle = '#e9dcc2'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#3a2a17'; ctx.font = 'bold 84px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('🌲 Kimpossible', w / 2, h / 2 - 6);
+    const title = '🌲 Kimpossible';
+    const titleSize = Math.min(84, Math.floor(84 * (w - 48) / ctx.measureText(title).width));
+    ctx.font = `bold ${titleSize}px Georgia, serif`;
+    ctx.fillText(title, w / 2, h / 2 - 18);
     ctx.font = 'italic 28px Georgia, serif'; ctx.fillStyle = '#6b4a2b';
     ctx.fillText('— a forest adventure —', w / 2, h / 2 + 50);
   }, { repeat: 1 });

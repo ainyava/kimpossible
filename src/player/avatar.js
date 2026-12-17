@@ -5,7 +5,7 @@ import { canvasTexture } from '../utils/assets.js';
 import { damp } from '../utils/math.js';
 
 // Merge the little colored bricks on each joint into a single draw call.
-export function createAvatar({ name, color }) {
+export function createAvatar({ name, color, gender }) {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
@@ -49,6 +49,18 @@ export function createAvatar({ name, color }) {
   ]);
   const face = [
     [skin, 0, 0, 0, .69, .54, .58],
+    [hair, 0, -.14, -.301, .13, .035, .03],
+  ];
+  for (const s of [-1, 1]) face.push(
+    [ink, s*.15, .108, -.3, .115, .026, .035],
+    [skin, s*.36, -.05, 0, .09, .14, .14],
+    [ink, s*.15, 0, -.3, .085, .14, .035],
+    [white, s*.15, .035, -.322, .035, .04, .015],
+    [0xe47a60, s*.236, -.095, -.3, .09, .045, .025],
+    [0x198478, s*.15, -.034, -.32, .055, .05, .01]
+  );
+  const head = joint(0, 1.4, face);
+  const cap = joint(0, 0, [
     [hair, 0, .08, .21, .73, .49, .24],
     [hair, 0, .23, 0, .75, .19, .64],
     [null, 0, .34, 0, .82, .18, .74],
@@ -57,17 +69,39 @@ export function createAvatar({ name, color }) {
     [white, 0, .39, -.378, .16, .15, .025],
     [gold, 0, .39, -.4, .08, .08, .025],
     [ink, 0, .31, .38, .29, .06, .04],
-    [hair, 0, -.14, -.301, .13, .035, .03],
-  ];
-  for (const s of [-1, 1]) face.push(
-    [hair, s*.31, .08, -.12, .1, .25, .38],
-    [skin, s*.36, -.05, 0, .09, .14, .14],
-    [ink, s*.15, 0, -.3, .085, .14, .035],
-    [white, s*.15, .035, -.322, .035, .04, .015],
-    [0xe47a60, s*.236, -.095, -.3, .09, .045, .025],
-    [hair, s*.21, -.16, .24, .13, .12, .14]
-  );
-  const head = joint(0, 1.4, face);
+    ...[-1, 1].map(s => [hair, s*.31, .08, -.12, .1, .25, .38]),
+  ]);
+  const copper = 0xf36519, shade = 0xb83b1c, light = 0xffaa39;
+  const bob = joint(0, 0, [
+    [shade, 0, .04, .23, .76, .52, .26],
+    [copper, 0, .22, 0, .79, .29, .68],
+    [copper, -.04, .38, 0, .62, .13, .56],
+    [light, -.1, .39, .27, .38, .06, .06],
+    [copper, -.19, .18, -.32, .33, .13, .09],
+    [copper, -.31, .1, -.32, .13, .13, .09],
+    [light, -.16, .26, -.35, .18, .045, .05],
+    ...[-1, 1].flatMap(s => [
+      [copper, s*.36, .02, -.19, .1, .39, .23],
+      [shade, s*.36, -.16, -.18, .09, .16, .15],
+      [gold, s*.404, -.1, 0, .05, .08, .08],
+    ]),
+  ]);
+  const tail = joint(.31, .2, [
+    [0x28dcb3, 0, 0, 0, .19, .21, .19],
+    [copper, .12, -.04, .09, .24, .26, .23],
+    [copper, .18, -.23, .12, .23, .29, .21],
+    [shade, .15, -.41, .12, .17, .15, .16],
+    [copper, .08, -.5, .12, .15, .09, .13],
+    [light, .18, -.1, .212, .064, .14, .03],
+  ]);
+  tail.position.z = .3;
+  bob.add(tail);
+  head.add(cap, bob);
+  function setGender(value) {
+    cap.visible = value === 'boy';
+    bob.visible = !cap.visible;
+  }
+  setGender(gender);
   const arms = [], legs = [];
   for (const s of [-1, 1]) {
     arms.push(joint(.378*s, 1.04, [
@@ -102,6 +136,8 @@ export function createAvatar({ name, color }) {
     phase += dt * (climbing ? 8 : sprinting ? 14 : 10);
     const swing = Math.sin(phase) * stride;
     body.position.y = boarded ? 0 : Math.abs(swing) * .052;
+    tail.rotation.x = boarded ? 0 : -.24 * Math.abs(swing);
+    tail.rotation.z = boarded ? 0 : .18 * swing;
     head.rotation.z = boarded ? 0 : swing * .045;
     for (let i = 0; i < 2; i++) {
       const step = i ? swing : -swing;
@@ -128,7 +164,7 @@ export function createAvatar({ name, color }) {
       rgb.needsUpdate = true;
     }
   }
-  return { group, update, animate, setColor };
+  return { group, update, animate, setColor, setGender };
 }
 
 function nameTag(name, color) {

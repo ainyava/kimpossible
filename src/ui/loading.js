@@ -24,7 +24,7 @@ export function createLoading() {
       const playerName = nameInput?.value.trim() || null;
       const encryptionKey = keyInput?.value.trim() || null;
       gate.classList.remove('show');
-      onStart(playerName, encryptionKey);
+      onStart(playerName, encryptionKey, gate.querySelector('input[name="gender"]:checked').value);
     };
 
     // Allow pressing Enter to start

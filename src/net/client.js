@@ -27,7 +27,7 @@ export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, o
     catch (e) { scheduleReconnect(); return; }
     ws.onopen = () => {
       state.net.relayUp = true;
-      send({ type: MSG.PROFILE, name: profile.name, color: profile.color });
+      send({ type: MSG.PROFILE, name: profile.name, color: profile.color, gender: profile.gender });
     };
     ws.onmessage = (ev) => {
       const m = decode(typeof ev.data === 'string' ? ev.data : '');
@@ -58,11 +58,11 @@ export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, o
         state.net.id = m.id;
         if (seated('solo')) onCar({ seats: [] });
         state.net.connected = true;
-        for (const p of (m.peers || [])) ensurePeer(p.id, p.name, p.color);
+        for (const p of (m.peers || [])) ensurePeer(p.id, p.name, p.color, p.gender);
         onPeersChanged?.();
         break;
       case MSG.JOIN:
-        ensurePeer(m.id, m.name, m.color);
+        ensurePeer(m.id, m.name, m.color, m.gender);
         onPeersChanged?.();
         if (m.name) onToast?.(`${m.name} joined the forest`);
         break;
@@ -72,7 +72,7 @@ export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, o
         onPeersChanged?.();
         break;
       case MSG.STATE: {
-        ensurePeer(m.from, m.name, m.color);
+        ensurePeer(m.from, m.name, m.color, m.gender);
         const p = peers.get(m.from);
         p.snap = { pos: m.pos, yaw: m.yaw, moving: m.moving, rocket: m.rocket, onGround: m.onGround, boarded: m.boarded, recv: performance.now() };
         break;
@@ -82,11 +82,11 @@ export function createNetClient(scene, { onCar, seated, onCoaster, onInteract, o
     }
   }
 
-  function ensurePeer(id, name, color) {
+  function ensurePeer(id, name, color, gender) {
     if (id == null || id === state.net.id || peers.has(id)) return;
-    const avatar = createAvatar({ name: name || 'Player', color: color || '#ffffff' });
+    const avatar = createAvatar({ gender, name: name || 'Player', color: color || '#ffffff' });
     scene.add(avatar.group);
-    peers.set(id, { snap: null, avatar, profile: { name: name || 'Player', color: color || '#fff' } });
+    peers.set(id, { snap: null, avatar, profile: { gender, name: name || 'Player', color: color || '#fff' } });
   }
   function removePeer(id) {
     const p = peers.get(id);

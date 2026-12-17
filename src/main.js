@@ -21,7 +21,6 @@ import { updateWind, windState } from './effects/wind.js';
 import { createController } from './player/controller.js';
 import { createCollisionWorld } from './player/collision.js';
 import { createNetClient } from './net/client.js';
-import { MSG } from './net/protocol.js';
 import { createHUD } from './ui/hud.js';
 import { createLoading } from './ui/loading.js';
 import { clamp, damp } from './utils/math.js';
@@ -128,7 +127,6 @@ async function main() {
     onPeersChanged: refreshPlayerList,
     onToast: (t) => hud.toast(t),
   });
-  net.connect();
   state.player.color = net.profile.color;
   const toy = createAvatar({ color: net.profile.color });
   toy.group.name = 'local-player';
@@ -218,19 +216,20 @@ async function main() {
   // ---- Start gate (user gesture: audio unlock + pointer lock) ----
   loading.set(1, 'Ready');
   loading.hide();
-  loading.showGate(async (playerName, encryptionKey) => {
+  loading.showGate(async (playerName, encryptionKey, gender) => {
     audio.unlock();
     state.started = true;
     controller.lock();
-    refreshPlayerList();
     if (playerName) {
       net.profile.name = playerName;
       net.profile.color = pickColor(playerName);
       state.player.color = net.profile.color;
       toy.setColor(net.profile.color);
-      // Update the network with the new profile
-      net.send({ type: MSG.PROFILE, name: net.profile.name, color: net.profile.color });
     }
+    net.profile.gender = gender;
+    toy.setGender(gender);
+    refreshPlayerList();
+    net.connect();
     if (encryptionKey) {
       await billboards.setEncryptionKey(encryptionKey);
       hud.toast('Exclusive content unlocked with encryption key!');

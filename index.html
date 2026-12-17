@@ -44,7 +44,16 @@
         position: fixed; inset: 0; z-index: 90; display: none; align-items: center; justify-content: center;
         background: rgba(5, 10, 8, 0.55); backdrop-filter: blur(6px);
       }
-      #gate.show { display: flex; }
+      #gate.show { display: flex; overflow-y: auto; }
+      #gate .card { margin: auto; }
+      .characters { border: none; text-align: left; margin-bottom: 16px; }
+      .characters legend { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+      .characters div { display: flex; gap: 10px; }
+      .characters label { flex: 1; cursor: pointer; border: 2px solid var(--stroke); padding: 10px;
+        display: flex; align-items: center; justify-content: center; gap: 9px; font: bold 15px monospace; }
+      .characters input { accent-color: var(--accent); }
+      .characters label:has(:checked) { border-color: var(--accent); background: #7cf0c01a; }
+      .characters svg { width: 32px; height: 32px; shape-rendering: crispEdges; }
       #gate .card { background: var(--panel); border: 1px solid var(--stroke); border-radius: 18px;
         padding: 30px 34px; text-align: center; max-width: 460px; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
       #gate h2 { font-size: 22px; margin-bottom: 6px; }
@@ -135,7 +144,29 @@
     <div id="gate">
       <div class="card">
         <h2>Welcome to the forest</h2>
-        <p>Enter your name and optional encryption key for exclusive content, then click to lock your mouse and dive in. Explore the open woods, then board the coaster to ride past the billboards.</p>
+        <p>Choose your adventurer. Click “Enter the forest” to lock the mouse and explore the forest.</p>
+        <fieldset class="characters">
+          <legend>Character gender</legend>
+          <div>
+            <label><input type="radio" name="gender" value="girl" checked>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path fill="#ed611d" d="M3 1h9v2h2v5h2v7h-5v-2H4v2H1V4h2z"/>
+                <path fill="#ffb77d" d="M4 7h4V5h4v7h-2v1H6v-1H4z"/>
+                <path fill="#242239" d="M5 8h2v2H5zm5 0h1v2h-1z"/>
+                <path fill="#7cf0c0" d="M12 5h3v2h-3z"/>
+              </svg>Girl
+            </label>
+            <label><input type="radio" name="gender" value="boy">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path fill="#783f32" d="M2 5h12v6H2z"/>
+                <path fill="#ffb77d" d="M4 6h8v6h-2v1H6v-1H4z"/>
+                <path fill="#242239" d="M5 8h2v2H5zm5 0h1v2h-1z"/>
+                <path fill="#7cf0c0" d="M2 3h2V1h8v2h2v2h2v2H2z"/>
+                <path fill="#ffab32" d="M7 2h3v2H7z"/>
+              </svg>Boy
+            </label>
+          </div>
+        </fieldset>
         <div class="input-group">
           <label for="playerName">Your name</label>
           <input type="text" id="playerName" placeholder="Anonymous Adventurer" maxlength="20" autocomplete="off" />

@@ -10,7 +10,7 @@ const wss = new WebSocketServer({ host: HOST, port: PORT }, () => {
   console.log(`[relay] listening on ws://${HOST}:${PORT}`);
 });
 
-/** @type {Map<WebSocket, {id:number, name:string, color:string}>} */
+/** @type {Map<WebSocket, {id:number, name:string, color:string, gender?:string}>} */
 const clients = new Map();
 let nextId = 1;
 let seats = [];
@@ -28,7 +28,7 @@ wss.on('connection', (ws) => {
   clients.set(ws, { id, name: `Player${id}`, color: '#7cf0c0' });
 
   // Tell this client who they are and who's already here.
-  const peers = [...clients.values()].filter((c) => c.id !== id).map((c) => ({ id: c.id, name: c.name, color: c.color }));
+  const peers = [...clients.values()].filter((c) => c.id !== id && c.gender);
   send(ws, { type: 'hello', id, serverTime: Date.now(), peers });
 
   send(ws, { type: 'car', seats, pose });
@@ -54,10 +54,11 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'profile') {
+      me.gender = msg.gender === 'boy' ? 'boy' : 'girl';
       if (msg.name) me.name = String(msg.name).slice(0, 24);
       if (msg.color) me.color = String(msg.color);
       // announce join to others
-      broadcast(ws, { type: 'join', id: me.id, name: me.name, color: me.color });
+      broadcast(ws, { type: 'join', ...me });
       return;
     }
 
