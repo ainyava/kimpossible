@@ -73,6 +73,7 @@ export function createVehicles(scene, heightAt, collision, controller, net, toy,
   const p = state.player;
   const target = car.position.clone();
   let yaw = Math.PI, speed = 0, seats = [], elapsed = 0;
+  let steering = 0;
   const localId = () => state.net.connected ? state.net.id : 'solo';
   const driving = () => seats[0] === localId();
   const nearCar = () => p.pos.distanceTo(car.position) < 3.2;
@@ -125,7 +126,7 @@ export function createVehicles(scene, heightAt, collision, controller, net, toy,
     return true;
   }
   function prompt() {
-    if (state.mode === MODE.CAR) return driving() ? 'W/S drive · A/D steer · E exit' : 'Passenger · E exit';
+    if (state.mode === MODE.CAR) return driving() ? 'W/S drive · A/D steer · Space brake · E exit' : 'Passenger · E exit';
     if (state.mode !== MODE.ROAM) return;
     if (nearPack()) return 'E · Equip rocket pack';
     if (nearCar()) return seats.length === 2 ? 'Car full' : seats.length ? 'E · Ride along' : 'E · Drive';
@@ -137,14 +138,28 @@ export function createVehicles(scene, heightAt, collision, controller, net, toy,
     pickup.position.y = heightAt(1.35,-3) + 1 + .14*Math.sin(state.time*3);
     const pos = car.position;
     if (driving()) {
-      const held = code => Number(state.keys.has(code));
-      const throttle = held('KeyW') - held('KeyS');
-      speed = damp(speed, throttle > 0 ? 20 : throttle * 8, throttle ? 1.6 : 3, dt);
-      yaw += (held('KeyA') - held('KeyD')) * Math.tanh(speed/4) * dt * 1.95;
+      const held = (key, arrow) => Number(state.keys.has(key) || state.keys.has(arrow));
+      const throttle = held('KeyW','ArrowUp') - held('KeyS','ArrowDown');
+      const turn = held('KeyA','ArrowLeft') - held('KeyD','ArrowRight');
+      const braking = state.keys.has('Space') || throttle * speed < 0;
+      if (braking) {
+        speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - 24 * dt);
+      } else if (throttle) {
+        speed = damp(speed, throttle > 0 ? 20 : -8, throttle > 0 ? .92 : 1.5, dt);
+      } else {
+        speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - (3 + Math.abs(speed) * .5) * dt);
+      }
+      steering = damp(steering, turn, turn ? 9 : 15, dt);
+      const turnRate = 2.2 / (1 + Math.abs(speed) * .045);
+      yaw += steering * Math.tanh(speed / 5) * turnRate * dt;
       previous.copy(pos);
       pos.x -= Math.sin(yaw)*speed*dt;
       pos.z -= Math.cos(yaw)*speed*dt;
+      const intendedX = pos.x, intendedZ = pos.z;
       collision.resolve(pos, 1.35);
+      // Remove the component lost to an impact, preserving glancing motion.
+      const lost = (pos.x - intendedX) * Math.sin(yaw) + (pos.z - intendedZ) * Math.cos(yaw);
+      if (lost * speed > 0) speed -= Math.sign(speed) * Math.min(Math.abs(speed), Math.abs(lost) / dt);
       pos.y = heightAt(pos.x,pos.z);
       if (pos.y < CONFIG.world.waterLevel || Math.max(Math.abs(pos.x),Math.abs(pos.z)) > CONFIG.world.size-8) {
         pos.copy(previous);
@@ -156,8 +171,18 @@ export function createVehicles(scene, heightAt, collision, controller, net, toy,
         elapsed = 0;
         net.send({ type: 'car', pose: [pos.x,pos.z,yaw,speed] });
       }
-    } else pos.lerp(target, 1-Math.exp(-16*dt));
-    car.rotation.y = yaw;
+      car.rotation.y = yaw;
+    } else {
+      steering = 0;
+      pos.lerp(target, 1-Math.exp(-16*dt));
+      car.rotation.y = damp(car.rotation.y, yaw, 16, dt);
+    }
+    // Sample the ground along both axles and ease the chassis onto slopes.
+    const sin = Math.sin(car.rotation.y), cos = Math.cos(car.rotation.y);
+    const ground = (x,z) => heightAt(pos.x + x*cos + z*sin, pos.z - x*sin + z*cos);
+    car.rotation.order = 'YXZ';
+    car.rotation.x = damp(car.rotation.x, Math.atan2(ground(0,-1.12)-ground(0,1.12), 2.24), 12, dt);
+    car.rotation.z = damp(car.rotation.z, Math.atan2(ground(.93,0)-ground(-.93,0), 1.86), 12, dt);
     seats.forEach((id,index) => {
       const avatar = id === localId() ? toy : net.peers.get(id)?.avatar;
       if (!avatar) return;
@@ -171,7 +196,7 @@ export function createVehicles(scene, heightAt, collision, controller, net, toy,
     if (state.mode === MODE.CAR) {
       p.pos.copy(pos);
       p.facing = yaw;
-      controller.driveCamera(dt,yaw);
+      controller.driveCamera(dt, car.rotation.y, Math.abs(speed));
     }
     if (state.mode === MODE.ROAM && Math.abs(p.pos.y - pos.y) < 1.3 && nearCenter()) {
       const angle = Math.atan2(p.pos.z-pos.z, p.pos.x-pos.x);

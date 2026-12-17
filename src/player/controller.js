@@ -15,27 +15,43 @@ export function createController(camera, { heightAt, collision, station }) {
   const dom = document.body;
   const P = CONFIG.player;
   const focus = new THREE.Vector3(), back = new THREE.Vector3();
-  let distance = 4.1;
+  const offset = new THREE.Vector3();
+  let distance = 4.1, lastMode, transition = 0;
+  let jumpUntil = -Infinity, groundedUntil = -Infinity;
 
-  function follow(dt) {
+  function follow(dt, speed = 0) {
     const player = state.player;
-    focus.copy(player.pos);
-    focus.y += 1.22;
+    const car = state.mode === MODE.CAR;
+    if (lastMode !== state.mode) {
+      transition = lastMode && focus.distanceTo(player.pos) < 6 ? .42 : 0;
+      offset.copy(focus).sub(player.pos).setY(0);
+      lastMode = state.mode;
+    }
+    const height = player.pos.y + (car ? 1.55 : 1.22);
+    transition = Math.max(0, transition - dt);
+    const weight = (transition / .42) ** 2;
+    focus.x = player.pos.x + offset.x * weight;
+    focus.z = player.pos.z + offset.z * weight;
+    focus.y = clamp(damp(focus.y, height, 14, dt), height - .35, height + .35);
+    camera.up.set(0, 1, 0);
+    camera.fov = damp(camera.fov, 72 + speed * .4, 5, dt);
+    camera.updateProjectionMatrix();
     back.set(0, 0, 1).applyQuaternion(camera.quaternion);
-    let limit = state.mode === MODE.CAR ? 6.5 : 4.1;
+    let limit = car ? 6.2 + speed * .055 : 4.1;
+    let clearance = Infinity;
     const deck = station?.surfaces;
-    for (let d = 0.2; d <= limit; d += 0.15) {
+    for (let d = 0.2; d <= Math.max(distance, limit); d += 0.15) {
       const x = focus.x + back.x*d, y = focus.y + back.y*d, z = focus.z + back.z*d;
       const underRoof = deck?.onDeck?.(x, z);
       if (collision?.blocksCamera?.(x, y, z) ||
           (underRoof && (Math.abs(y - deck.deckTop + .2) < .42 ||
            (focus.y < deck.deckTop + 3.2 && y > deck.deckTop + 3))) ||
-          (back.y < .25 && heightAt(x, z) > y - .25)) {
-        limit = Math.max(.18, d - .2);
+          heightAt(x, z) > y - .25) {
+        clearance = Math.max(.18, d - .2);
         break;
       }
     }
-    distance = Math.min(limit, damp(distance, limit, 7, dt));
+    distance = Math.min(clearance, damp(distance, limit, 7, dt));
     camera.position.copy(focus).addScaledVector(back, distance);
     return distance;
   }
@@ -50,6 +66,8 @@ export function createController(camera, { heightAt, collision, station }) {
     state.coaster.camPitch = clamp(state.coaster.camPitch - dy * SENS * 0.8, -0.7, 0.6);
   }
   function onKeyDown(e) {
+    if (e.code === 'Space' && !e.repeat && state.mode === MODE.ROAM)
+      jumpUntil = state.time + .13;
     state.keys.add(e.code);
     if (e.code === 'Space') e.preventDefault();
   }
@@ -58,6 +76,11 @@ export function createController(camera, { heightAt, collision, station }) {
     state.pointerLocked = (document.pointerLockElement != null);
   }
 
+  function clearInput() {
+    state.keys.clear();
+    jumpUntil = -Infinity;
+  }
+  document.defaultView?.addEventListener('blur', clearInput);
   document.addEventListener('mousemove', onMouseMove);
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('keyup', onKeyUp);
@@ -73,10 +96,6 @@ export function createController(camera, { heightAt, collision, station }) {
       return;
     }
 
-    // Camera orientation from yaw/pitch. Reset up + fov (coaster mode tilts both).
-    camera.up.set(0, 1, 0);
-    camera.fov = damp(camera.fov, 72, 5, dt);
-    camera.updateProjectionMatrix();
     camera.rotation.set(state.player.pitch, state.player.yaw, 0, 'YXZ');
 
     const k = state.keys;
@@ -98,10 +117,11 @@ export function createController(camera, { heightAt, collision, station }) {
     const moving = _desired.lengthSq() > 0.0001;
     if (moving) _desired.normalize().multiplyScalar(speed);
 
-    const accel = flying ? 34 : state.player.onGround ? P.accel : P.airAccel;
-    vel.x = dampTo(vel.x, _desired.x, accel, dt);
-    vel.z = dampTo(vel.z, _desired.z, accel, dt);
-    state.player.moving = moving && state.player.onGround;
+    // Limit acceleration along the whole vector so diagonal starts take the same time.
+    const accel = flying ? 34 : state.player.onGround ? (moving ? P.accel : 42) : P.airAccel;
+    _desired.sub(vel).setY(0).clampLength(0, accel * dt);
+    vel.add(_desired);
+    if (state.player.onGround) groundedUntil = state.time + .09;
 
     // gravity + jump (disabled while climbing ladder)
     const onLadder = station?.surfaces?.onLadder(p.x, p.z, p.y) ?? false;
@@ -117,7 +137,8 @@ export function createController(camera, { heightAt, collision, station }) {
       p.x += (ladder.x - p.x) * grip;
       p.z += (ladder.z - p.z) * grip;
       vel.x = vel.z = 0;
-    } else if (state.player.onGround && k.has('Space')) {
+    } else if (state.time <= groundedUntil && state.time <= jumpUntil) {
+      groundedUntil = jumpUntil = -Infinity;
       vel.y = P.jumpSpeed;
     }
 
@@ -170,35 +191,32 @@ export function createController(camera, { heightAt, collision, station }) {
     if (flying && p.y <= groundY && heightAt(p.x,p.z) < CONFIG.world.waterLevel) {
       p.y = groundY;
       vel.y = 0;
-    } else if (p.y <= groundY) { p.y = groundY; vel.y = 0; state.player.onGround = true; }
+    } else if (p.y <= groundY || (state.player.onGround && !climbing && vel.y <= 0 &&
+               p.y - groundY <= Math.hypot(vel.x, vel.z) * dt * .7)) { p.y = groundY; vel.y = 0; state.player.onGround = true; }
     else state.player.onGround = false;
 
+    const pace = Math.hypot(vel.x, vel.z);
+    state.player.moving = state.player.onGround && pace > .15;
     if (climbing) state.player.facing = -Math.PI / 2;
-    else if (moving) state.player.facing = Math.atan2(-_desired.x, -_desired.z);
-    return follow(dt);
+    else if (pace > .15) state.player.facing = Math.atan2(-vel.x, -vel.z);
+    return follow(dt, Math.max(0, pace - P.walkSpeed));
   }
 
   function dispose() {
+    document.defaultView?.removeEventListener('blur', clearInput);
     document.removeEventListener('mousemove', onMouseMove);
     document.removeEventListener('keydown', onKeyDown);
     document.removeEventListener('keyup', onKeyUp);
     document.removeEventListener('pointerlockchange', onLockChange);
   }
 
-  function driveCamera(dt, yaw) {
+  function driveCamera(dt, yaw, speed) {
+    groundedUntil = jumpUntil = -Infinity;
     const delta = yaw - state.player.yaw;
     state.player.yaw += damp(0, Math.atan2(Math.sin(delta),Math.cos(delta)), 12, dt);
     state.player.pitch = damp(state.player.pitch, -.32, 8, dt);
     camera.rotation.set(state.player.pitch, state.player.yaw, 0, 'YXZ');
-    follow(dt);
+    follow(dt, speed);
   }
   return { lock, update, dispose, driveCamera };
-}
-
-// velocity-style approach toward target by accel (not exponential damp) for snappy ground feel.
-function dampTo(current, target, accel, dt) {
-  const delta = target - current;
-  const move = accel * dt;
-  if (Math.abs(delta) <= move) return target;
-  return current + Math.sign(delta) * move;
 }
