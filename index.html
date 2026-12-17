@@ -69,7 +69,6 @@
         transition: border-color .15s, background .15s; box-sizing: border-box; }
       #gate .input-group input:focus { border-color: var(--accent); background: rgba(255,255,255,.08); }
       #gate .input-group input::placeholder { color: var(--muted); opacity: .6; }
-      #gate .input-group .note { color: var(--muted); font-size: 11px; margin-top: 4px; opacity: .7; }
       #playBtn { cursor: pointer; border: none; border-radius: 12px; padding: 13px 26px; font-size: 15px; font-weight: 700;
         color: #06120d; background: linear-gradient(92deg, var(--accent), var(--accent2));
         box-shadow: 0 10px 30px rgba(124,240,192,.25); transition: transform .12s ease; }
@@ -170,11 +169,6 @@
         <div class="input-group">
           <label for="playerName">Your name</label>
           <input type="text" id="playerName" placeholder="Anonymous Adventurer" maxlength="20" autocomplete="off" />
-        </div>
-        <div class="input-group">
-          <label for="encryptionKey">Exclusive content key (optional)</label>
-          <input type="password" id="encryptionKey" placeholder="Enter encryption key for premium billboards" maxlength="64" autocomplete="off" />
-          <div class="note">Leave empty to see default billboards</div>
         </div>
         <div class="keys">
           <div><b>E</b> car / rocket pack</div><div><b>Space / Q</b> rise / descend</div>

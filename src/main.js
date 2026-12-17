@@ -78,13 +78,11 @@ async function main() {
 
   loading.set(0.62, 'Hanging the billboards…');
   await tick();
-  let encryptionKey = null;
   const billboards = await createBillboards(scene, {
     track,
     heightAt,
     onCaption: (photo) => hud.setCaption(photo),
     collision,
-    onEncryptionKeyChange: (key) => { encryptionKey = key; },
   });
 
   loading.set(0.8, 'Stirring up the wind…');
@@ -216,7 +214,7 @@ async function main() {
   // ---- Start gate (user gesture: audio unlock + pointer lock) ----
   loading.set(1, 'Ready');
   loading.hide();
-  loading.showGate(async (playerName, encryptionKey, gender) => {
+  loading.showGate((playerName, gender) => {
     audio.unlock();
     state.started = true;
     controller.lock();
@@ -230,13 +228,8 @@ async function main() {
     toy.setGender(gender);
     refreshPlayerList();
     net.connect();
-    if (encryptionKey) {
-      await billboards.setEncryptionKey(encryptionKey);
-      hud.toast('Exclusive content unlocked with encryption key!');
-    }
     const welcomeMsg = playerName ? `Welcome, ${playerName}!` : 'Welcome!';
-    const keyMsg = encryptionKey ? ' Premium content active.' : '';
-    hud.toast(`${welcomeMsg} Find the coaster station and press E to ride.${keyMsg}`);
+    hud.toast(`${welcomeMsg} Find the coaster station and press E to ride.`);
   });
 
   // ---- Loop state ----

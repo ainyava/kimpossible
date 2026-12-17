@@ -18,28 +18,17 @@ export function createLoading() {
   function hide() { el?.classList.add('hidden'); }
   function showGate(onStart) {
     gate?.classList.add('show');
+    const nameInput = byId('playerName');
     if (playBtn) playBtn.onclick = () => {
-      const nameInput = document.getElementById('playerName');
-      const keyInput = document.getElementById('encryptionKey');
       const playerName = nameInput?.value.trim() || null;
-      const encryptionKey = keyInput?.value.trim() || null;
       gate.classList.remove('show');
-      onStart(playerName, encryptionKey, gate.querySelector('input[name="gender"]:checked').value);
+      onStart(playerName, gate.querySelector('input[name="gender"]:checked').value);
     };
 
     // Allow pressing Enter to start
-    const nameInput = document.getElementById('playerName');
-    const keyInput = document.getElementById('encryptionKey');
-    if (nameInput) {
-      nameInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') keyInput?.focus();
-      });
-    }
-    if (keyInput) {
-      keyInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') playBtn.click();
-      });
-    }
+    nameInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') playBtn?.click();
+    });
   }
   return { set, hide, showGate };
 }
