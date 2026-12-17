@@ -1,3 +1,4 @@
+import { onRoad } from '../world/terrain.js';
 // Photo billboards lining the coaster route. Images come from /assets/billboards/ (listed in
 // manifest.json). If no manifest/photos are present, rich procedural "memory" placeholders are
 // generated so the tour looks complete out of the box. As the cart approaches, the caption is
@@ -24,7 +25,10 @@ export async function createBillboards(scene, { track, heightAt, onCaption, coll
     const t = (i + 0.5) / N;
     const fr = track.frameAt(t);
     const side = i % 2 === 0 ? 1 : -1;
-    const offset = 9.5;
+    let offset = 9.5;
+    while (offset < 30 && onRoad(fr.pos.x + fr.bin.x * offset * side, fr.pos.z + fr.bin.z * offset * side)) {
+      offset += 2;
+    }
     const baseX = fr.pos.x + fr.bin.x * offset * side;
     const baseZ = fr.pos.z + fr.bin.z * offset * side;
     const groundY = heightAt(baseX, baseZ);

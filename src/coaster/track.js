@@ -1,3 +1,4 @@
+import { onRoad } from '../world/terrain.js';
 // The rollercoaster track: a closed CatmullRomCurve3 loop with hills, built as two rails
 // (TubeGeometry) + instanced cross-ties + support columns down to the terrain.
 // Exposes frame sampling (position/tangent/up/binormal) for the cart, and a fast
@@ -121,6 +122,7 @@ export function createTrack(scene, { heightAt, collision }) {
   for (let i = 0; i < SUP_COUNT; i++) {
     const t = i / SUP_COUNT;
     const fr = frameAt(t);
+    if (onRoad(fr.pos.x, fr.pos.z)) continue;
     const groundY = heightAt(fr.pos.x, fr.pos.z);
     const top = fr.pos.y - 0.1;
     const h = Math.max(0.5, top - groundY);

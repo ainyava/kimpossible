@@ -7,10 +7,10 @@ import { barkTexture, foliageTexture, spriteTexture } from '../utils/assets.js';
 import { windUniforms } from '../effects/wind.js';
 import { mulberry32, fbm2D, smoothstep } from '../utils/math.js';
 import { CONFIG } from '../config.js';
-import { groveAt, trailOffset } from './terrain.js';
+import { groveAt, trailOffset, onRoad, inClearing } from './terrain.js';
 
 function onTrail(x, z) {
-  return z > -30 && z < 420 && Math.abs(trailOffset(x, z)) < 4;
+  return onRoad(x, z) || inClearing(x, z);
 }
 
 const WATER = CONFIG.world.waterLevel;

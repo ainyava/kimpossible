@@ -27,6 +27,26 @@ export function trailOffset(x, z) {
   return x - edgeMask(z, 2, 65) * (18 * Math.sin(z / 33) + 0.19 * z);
 }
 
+// The loop crosses the original trail near z=91 and z=305.
+export function loopOffset(x, z) {
+  return Math.hypot(x - 12, z - 202) - 112;
+}
+
+export function onRoad(x, z) {
+  return Math.abs(loopOffset(x, z)) < 6 ||
+    (z > -30 && z < 420 && Math.abs(trailOffset(x, z)) < 5.5);
+}
+
+export const sites = [
+  { name: 'Clover Mill', x: -112, z: 202 },
+  { name: 'Ridge Light', x: 136, z: 202 },
+  { name: 'Pine Cabin', x: 12, z: 326 },
+];
+
+export function inClearing(x, z) {
+  return sites.some(site => Math.hypot(x - site.x, z - site.z) < 22);
+}
+
 // Irregular boundaries shared by the ground cover and tree species.
 export function groveAt(x, z) {
   return x + 0.42 * z + 36 * Math.sin(z / 38) + 19 * Math.cos(x / 23);
@@ -85,7 +105,7 @@ export function createTerrain(scene) {
   normal.offset.copy(map.offset);
   map.wrapS = map.wrapT = THREE.MirroredRepeatWrapping;
   const colors = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
-  const trail = new THREE.BufferAttribute(new Float32Array(pos.count), 1);
+  const trail = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2);
   const moss = new THREE.Color(0.45, 0.78, 1.48);
   const amber = new THREE.Color(2.7, 0.94, 0.58);
   const tint = new THREE.Color();
@@ -99,7 +119,7 @@ export function createTerrain(scene) {
     const slope = 1 - geo.attributes.normal.getY(i);
     const shore = insideMask(y - CONFIG.world.waterLevel, 0.4, 2 + patch * 2);
     const grove = groveAt(x, z) + (patch - 0.5) * 100;
-    trail.setX(i, trailOffset(x, z));
+    trail.setXY(i, trailOffset(x, z), loopOffset(x, z));
     tint.copy(meadow).lerp(dry, edgeMask(patch, 0.28, 0.76))
       .lerp(moss, insideMask(grove, -130, -40))
       .lerp(amber, edgeMask(grove, 58, 160))
@@ -118,15 +138,17 @@ export function createTerrain(scene) {
     envMapIntensity: 0.22,
   });
   mat.onBeforeCompile = shader => {
-    shader.vertexShader = 'attribute float trail; varying vec3 vTrail;\n' +
+    shader.vertexShader = 'attribute vec2 trail; varying vec4 vTrail;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        vTrail = vec3(trail, position.y, position.z);`);
-    shader.fragmentShader = 'varying vec3 vTrail;\n' +
+        vTrail = vec4(trail.x, position.y, position.z, trail.y);`);
+    shader.fragmentShader = 'varying vec4 vTrail;\n' +
       shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float grain = diffuseColor.g;
-        float width = 2.4 + 0.35 * sin(vTrail.z * 0.4) + (grain - 0.25) * 5.0;
+        float width = mix(2.4, 3.6, smoothstep(8., 50., vTrail.z)) + 0.35 * sin(vTrail.z * 0.4) + (grain - 0.25) * 5.0;
         float path = 1.0 - smoothstep(width - 0.3, width + 0.22, abs(vTrail.x));
         path *= smoothstep(-30., -12., vTrail.z) * (1. - smoothstep(375., 420., vTrail.z));
+        float loop = 1. - smoothstep(3.4, 4.1, abs(vTrail.w) + (grain - 0.25) * 2.);
+        path = max(path, loop);
         path *= smoothstep(${CONFIG.world.waterLevel}, 0., vTrail.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.31, 0.13) * (0.45 + grain * 2.0), path);`);
   };

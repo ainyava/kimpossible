@@ -1,3 +1,4 @@
+import { createLandmarks } from './world/landmarks.js';
 // Kimpossible — bootstrap + main loop. Wires renderer, world, coaster, player, effects,
 // networking and HUD into a single render loop. See README for controls and deployment.
 import { createVehicles } from './player/vehicles.js';
@@ -75,6 +76,7 @@ async function main() {
   await tick();
   createForest(scene, { heightAt, isBlocked, collision });
   const props = createProps(scene, { heightAt, collision });
+  const updateLandmarks = createLandmarks(scene, collision);
 
   loading.set(0.62, 'Hanging the billboards…');
   await tick();
@@ -333,6 +335,7 @@ async function main() {
     env.update(camera.position, dt);
     particles.update(dt, { playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
     props.update(dt);
+    updateLandmarks(dt);
     billboards.update(viewerPos());
 
     audio.setWind(windState.strength * 0.6 + Math.min(effectSpeed, 34) * 0.02);
