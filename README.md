@@ -58,12 +58,17 @@ npm run preview    # serve the production build locally
 
 `dist/` is static — host it on Netlify, Vercel, GitHub Pages, etc.
 
-**Web multiplayer:** the static site needs the WebSocket relay running somewhere. Deploy
-`server/relay.mjs` (plain Node, no deps beyond `ws`) to Render / Railway / Fly / any Node host:
+**Web multiplayer** requires a WebSocket relay. `npm run build` creates the static site in
+`dist/` and a standalone Node.js relay in `dist-server/relay.cjs`. To build only the relay,
+run `npm run build:server`. Copy just `relay.cjs` to a Node.js host. It includes `ws`,
+so you can start it without installing dependencies.
 
 ```bash
-PORT=8080 node server/relay.mjs
+node relay.cjs
 ```
+
+The relay listens on port 8080 by default. Set `PORT` to change it. For HTTPS sites,
+configure your host or reverse proxy to forward secure WebSocket connections to the relay.
 
 Then have players open your static site with `?server=wss://your-relay-host`. If the relay is
 unreachable the game runs single-player automatically.

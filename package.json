@@ -8,8 +8,9 @@
     "dev": "concurrently -k -n SERVER,WEB -c magenta,cyan \"npm:server\" \"vite\"",
     "server": "node server/relay.mjs",
     "start": "node server/relay.mjs",
-    "build": "vite build",
-    "preview": "vite preview --host"
+    "build": "vite build && npm run build:server",
+    "preview": "vite preview --host",
+    "build:server": "vite build --config vite.server.config.js"
   },
   "keywords": [
     "three.js",

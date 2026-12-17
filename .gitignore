@@ -8,3 +8,4 @@ public/assets/models/_raw
 public/assets/hdri/*.hdr
 public/assets/hdri/*.exr
 scripts/*.png
+dist-server
