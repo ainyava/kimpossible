@@ -1,5 +1,5 @@
 import { state, MODE } from '../state.js';
-import { currentHour, currentSeason, seasons, settings, setWorldOption, weatherTypes } from '../world/settings.js';
+import { currentHour, currentSeason, seasons, settings, weatherTypes } from '../world/settings.js';
 import './menu.css';
 
 const items = {
@@ -13,7 +13,7 @@ function clock() {
   return [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, '0')).join(':');
 }
 
-export function createMenu(controller, activities, memories) {
+export function createMenu(controller, activities, memories, changeWorld) {
   const menu = document.createElement('dialog');
   menu.id = 'game-menu';
   menu.setAttribute('aria-labelledby', 'menu-title');
@@ -21,13 +21,18 @@ export function createMenu(controller, activities, memories) {
   document.body.append(menu);
   const body = menu.querySelector('section');
   const status = menu.querySelector('output');
-  let back;
+  let back, syncControls;
+  window.addEventListener('worldchange', event => {
+    refresh();
+    if (menu.open) syncControls?.(event.detail);
+  });
   function refresh() {
     if (menu.open) status.value = title(currentSeason()) + ' · ' + clock();
   }
   setInterval(refresh, 1000);
 
   function page(name, parent) {
+    syncControls = null;
     back = parent;
     menu.querySelector('h2').textContent = name;
     body.replaceChildren();
@@ -87,23 +92,19 @@ export function createMenu(controller, activities, memories) {
       select.add(new Option(auto, ''));
       for (const value of options) select.add(new Option(title(value), value));
       select.value = settings[key];
-      select.onchange = () => {
-        setWorldOption(key, select.value);
-        refresh();
-      };
+      select.onchange = () => changeWorld(key, select.value);
       field(title(key), select);
+      return select;
     }
-    choice('season', seasons, 'Local calendar');
-    choice('weather', weatherTypes, 'Automatic');
+    const season = choice('season', seasons, 'Automatic');
+    const weather = choice('weather', weatherTypes, 'Automatic');
     const time = document.createElement('input');
     time.type = 'time';
     time.value = clock();
     time.onchange = () => {
       if (!time.value) return;
       const [h, m] = time.value.split(':').map(Number);
-      setWorldOption('hour', h + m / 60);
-      refresh();
-      updateClockMode();
+      changeWorld('hour', h + m / 60);
     };
     field('Fixed time', time);
     function updateClockMode() {
@@ -112,14 +113,19 @@ export function createMenu(controller, activities, memories) {
     const toggle = document.createElement('button');
     toggle.onclick = () => {
       if (settings.hour === null) return time.onchange();
-      setWorldOption('hour', '');
-      time.value = clock();
-      refresh();
-      updateClockMode();
+      changeWorld('hour', null);
+    };
+    syncControls = key => {
+      if (key === 'season') season.value = settings.season;
+      if (key === 'weather') weather.value = settings.weather;
+      if (key === 'hour') {
+        time.value = clock();
+        updateClockMode();
+      }
     };
     body.append(toggle);
     updateClockMode();
-    note('One real second equals one game minute. Editing the time freezes the clock.');
+    note('Changes apply to everyone online. One real second equals one game minute. Editing the time freezes the clock.');
     button('← Back [Esc]', home);
   }
   function open() {

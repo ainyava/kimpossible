@@ -1,6 +1,7 @@
 // WebSocket client. Owns remote-player avatars (create/update/remove), sends a throttled
 // state outbox, and forwards coaster/interact events to main for authoritative handling.
 // Falls back gracefully to single-player if the relay is unreachable.
+import { settings, setWorldOption, syncClock } from '../world/settings.js';
 import { state } from '../state.js';
 import { CONFIG, pickColor } from '../config.js';
 import { MSG, encode, decode, makeProfile } from './protocol.js';
@@ -27,13 +28,14 @@ export function createNetClient(scene, { onRace, onCar, seated, onCoaster, onInt
     catch (e) { scheduleReconnect(); return; }
     ws.onopen = () => {
       state.net.relayUp = true;
-      send({ type: MSG.PROFILE, name: profile.name, color: profile.color, gender: profile.gender });
+      send({ type: MSG.PROFILE, world: settings, name: profile.name, color: profile.color, gender: profile.gender });
     };
     ws.onmessage = (ev) => {
       const m = decode(typeof ev.data === 'string' ? ev.data : '');
       if (m) handle(m);
     };
     ws.onclose = () => {
+      syncClock(null);
       const was = state.net.connected;
       state.net.relayUp = false; state.net.connected = false;
       if (was) onCar({ seats: [] });
@@ -55,7 +57,11 @@ export function createNetClient(scene, { onRace, onCar, seated, onCoaster, onInt
     switch (m.type) {
       case "race": onRace(m); break;
       case 'car': onCar(m); break;
+      case MSG.WORLD:
+        setWorldOption(m.key, m.value);
+        break;
       case MSG.HELLO:
+        syncClock(m.serverTime);
         state.net.id = m.id;
         if (seated('solo')) onCar({ seats: [] });
         state.net.connected = true;
@@ -132,6 +138,10 @@ export function createNetClient(scene, { onRace, onCar, seated, onCoaster, onInt
 
   return {
     connect, update, send,
+    changeWorld(key, value) {
+      setWorldOption(key, value);
+      send({ type: MSG.WORLD, key, value });
+    },
     sendCoaster: (t, speed) => send({ type: MSG.COASTER, t: +t.toFixed(4), speed: +speed.toFixed(2) }),
     sendInteract: (obj) => send({ type: MSG.INTERACT, ...obj }),
     profile,

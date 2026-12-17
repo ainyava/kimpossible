@@ -30,7 +30,7 @@ Open **http://localhost:5173**, click **Enter the forest**, and play.
 
 ### Seasons and wildlife
 
-The local calendar sets the Northern Hemisphere season. Spring begins in March, summer in June, autumn in September and winter in December. Showers arrive every 150 seconds and turn to snow in winter. Watch for rabbits and deer along the trail and near landmarks. These effects use the device clock.
+The local calendar sets the Northern Hemisphere season. Spring begins in March, summer in June, autumn in September and winter in December. Showers arrive every 150 seconds and turn to snow in winter. Watch for rabbits and deer along the trail and near landmarks. Online, the forest uses the relay clock and UTC calendar. The first player sets the initial world options. Anyone can change them for everyone, including players who join later. Settings reset when the last player leaves.
 
 Preview with `?season=winter&weather=snow&hour=12`. Choose `spring`, `summer`, `autumn` or `winter` and `clear`, `rain` or `snow`. Use Esc → World settings to adjust these options live. A fixed time such as 06:30 uses `?hour=6.5`. Returning to automatic settings removes the corresponding parameters.
 

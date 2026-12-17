@@ -1,7 +1,8 @@
 // Tiny wire protocol. Messages are JSON. The relay forwards most messages between peers;
-// only hello/join/leave are synthesized by the server.
+// the relay also maintains shared world settings.
 export const MSG = {
   HELLO: 'hello',
+  WORLD: 'world',
   PROFILE: 'profile',
   JOIN: 'join',
   LEAVE: 'leave',

@@ -145,7 +145,7 @@ async function main() {
   const vehicles = createVehicles(scene, heightAt, collision, controller, net, toy, hud);
   const memories = createMemoryTrail(billboards.boards, props, camera, hud);
   const activities = createActivities(scene, camera, vehicles, net, hud);
-  createMenu(controller, activities, memories);
+  createMenu(controller, activities, memories, net.changeWorld);
   controller.update(0);
 
   // ---- Input: interact + click-to-lock ----

@@ -1,6 +1,7 @@
-// Minimal WebSocket relay for 2+ players. Stateless snapshot relay: assigns ids, tracks
+// Minimal WebSocket relay for 2+ players. Shared world relay: assigns ids, tracks
 // profiles, and forwards state/coaster/interact messages to everyone else in the room.
 // Run with: npm run server  (listens on PORT or 8080, binds 0.0.0.0 for LAN play).
+import { validOption } from '../src/world/options.js';
 import { gates, atGate } from '../src/course.js';
 import { WebSocketServer } from 'ws';
 
@@ -13,6 +14,7 @@ const wss = new WebSocketServer({ host: HOST, port: PORT }, () => {
 
 /** @type {Map<WebSocket, {id:number, name:string, color:string, gender?:string}>} */
 const clients = new Map();
+let world = null;
 let nextId = 1;
 const cars = [-2.1, 2.1].map((x, carId) => ({
   type: 'car', carId, seats: [], pose: [x, 4, Math.PI, 0],
@@ -98,7 +100,22 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'world') {
+      if (!world || !me.gender || !validOption(msg.key, msg.value)) return;
+      world[msg.key] = msg.value;
+      // Include the sender so simultaneous edits resolve in relay order.
+      broadcast(null, { type: 'world', key: msg.key, value: msg.value });
+      return;
+    }
+
     if (msg.type === 'profile') {
+      if (!world) {
+        world = { season: '', weather: '', hour: null };
+        for (const key of Object.keys(world)) {
+          if (validOption(key, msg.world?.[key])) world[key] = msg.world[key];
+        }
+      }
+      for (const [key, value] of Object.entries(world)) send(ws, { type: 'world', key, value });
       me.gender = msg.gender === 'boy' ? 'boy' : 'girl';
       if (msg.name) me.name = String(msg.name).slice(0, 24);
       if (msg.color) me.color = String(msg.color);
@@ -116,6 +133,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     const me = clients.get(ws);
     clients.delete(ws);
+    if (!clients.size) world = null;
     leaveCar(id);
     if (me) broadcast(ws, { type: 'leave', id: me.id });
     console.log(`[relay] client ${me?.id} disconnected (${clients.size} online)`);

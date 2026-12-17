@@ -1,7 +1,14 @@
 import { CONFIG } from '../config.js';
 
-export const seasons = ['spring', 'summer', 'autumn', 'winter'];
-export const weatherTypes = ['clear', 'rain', 'snow'];
+import { seasons, weatherTypes, validOption } from './options.js';
+export { seasons, weatherTypes };
+
+let offset = null;
+export function syncClock(serverTime) {
+  offset = Number.isFinite(serverTime) ? serverTime - Date.now() : null;
+}
+export const worldNow = () => Date.now() + (offset ?? 0);
+
 const params = new URLSearchParams(location.search);
 const hour = params.get('hour');
 export const settings = {
@@ -10,19 +17,22 @@ export const settings = {
   hour: hour?.trim() && +hour >= 0 && +hour < 24 ? +hour : null,
 };
 
-export function currentSeason(date = new Date()) {
-  return settings.season || seasons[Math.floor(((date.getMonth() + 10) % 12) / 3)];
+export function currentSeason(date = new Date(worldNow())) {
+  const month = offset === null ? date.getMonth() : date.getUTCMonth();
+  return settings.season || seasons[Math.floor(((month + 10) % 12) / 3)];
 }
 
-export function currentHour(now = Date.now()) {
+export function currentHour(now = worldNow()) {
   const cycleMs = CONFIG.sky.cycleMinutes * 60000;
   return settings.hour ?? (now % cycleMs) / cycleMs * 24;
 }
 
 export function setWorldOption(key, value) {
-  settings[key] = key === 'hour' ? (value === '' ? null : Number(value)) : value;
+  if (!validOption(key, value) || settings[key] === value) return;
+  settings[key] = value;
   const url = new URL(location.href);
-  if (value === '') url.searchParams.delete(key);
+  if (value === '' || value === null) url.searchParams.delete(key);
   else url.searchParams.set(key, value);
   history.replaceState(history.state, '', url);
+  window.dispatchEvent(new CustomEvent('worldchange', { detail: key }));
 }

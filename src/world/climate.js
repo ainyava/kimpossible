@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../utils/math.js';
 
-import { currentSeason, seasons, settings } from './settings.js';
+import { currentSeason, seasons, settings, worldNow } from './settings.js';
 const { smoothstep } = THREE.MathUtils;
 
 // Keep the original grove variation in summer and the evergreen silhouette all year.
@@ -76,7 +76,7 @@ export function createClimate(scene, forest, terrain, particles) {
   const snow = precipitation(scene, true);
   let last = -1;
   return (eye, dt) => {
-    const seconds = Date.now() / 1000;
+    const seconds = worldNow() / 1000;
     const { weather } = settings;
     const a = seasons.indexOf(currentSeason());
     const winter = Number(a === 3);
