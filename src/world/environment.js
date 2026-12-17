@@ -1,3 +1,4 @@
+import { currentHour } from "./settings.js";
 // Sky + image-based lighting + fog.
 // Uses Three's atmospheric scattering Sky shader for a realistic daytime dome, bakes it into
 // a PMREM environment map for PBR reflections, and adds a sun direction shared with lighting.
@@ -144,16 +145,13 @@ export function createEnvironment(renderer, scene) {
   haze.position.y = CONFIG.world.waterLevel - 1;
   scene.add(haze);
 
-  const cycleMs = skyCfg.cycleMinutes * 60000;
-  const preview = new URLSearchParams(location.search).get('hour');
-  const fixed = preview && Number(preview) >= 0 && Number(preview) < 24;
   const phase = { night: 0, twilight: 0 };
   function update(viewerPos, dt, clouds) {
     u.clouds.value = clouds;
     scene.fog.near = CONFIG.render.fogNear * (1 - clouds * .8);
     scene.fog.far = CONFIG.render.fogFar * (1 - clouds * .72);
     // Epoch time keeps both peers in phase, including after a background tab resumes.
-    const hour = fixed ? Number(preview) : (Date.now() % cycleMs) / cycleMs * 24;
+    const hour = currentHour();
     const angle = (hour - 6) * Math.PI / 12;
     const altitude = Math.sin(angle) * 0.82;
     sunDir.setFromSphericalCoords(1, Math.acos(altitude), theta + angle - Math.PI);

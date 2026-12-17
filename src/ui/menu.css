@@ -1,0 +1,20 @@
+#trail, #activities { opacity: .63 }
+#game-menu {
+  margin: auto; width: min(390px, 92vw); max-height: 92dvh;
+  background: #153c37; color: #ffe4a0; border: 3px solid #edc87e;
+  box-shadow: 6px 6px #10241f; padding: 20px; font: bold 15px/1.5 monospace;
+}
+#game-menu::backdrop { background: #041917a8 }
+#game-menu header, #game-menu label {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+#game-menu h2 { font-size: 19px; margin: 0 }
+#game-menu output { font-size: 13px; color: #bcdfbb }
+#game-menu section { margin-top: 16px; display: grid; gap: 12px }
+#game-menu p { margin: 0; color: #fff6db; font-size: 14px }
+#game-menu :is(button,input,select) {
+  font: inherit; padding: 8px 10px; text-align: left; color: #fff6db; cursor: pointer;
+  background: #20554a; border: 2px solid #81ae89; box-shadow: 3px 3px #10241f; color-scheme: dark;
+}
+#game-menu :is(button,input,select):is(:hover,:focus-visible) { border-color: #ffe4a0; background: #286859 }
+#game-menu button:disabled { opacity: .5 }

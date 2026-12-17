@@ -12,7 +12,7 @@ Built with **Three.js**, **Vite**, and **WebSockets** for **2-player** co-op exp
 - **Memory Coaster** — a spline track with hills, a controllable cart (throttle/brake, momentum + gravity), banking lean and a speed-reactive camera (FOV kick + thrill bloom).
 - **Photo billboards** — the coaster tour passes framed billboards showing *your* photos with captions/years.
 - **2-player over WebSockets** — see the other player's avatar + nametag roam in real time, and share the cart (one drives, the other rides along).
-- **Day and night** — a 20-minute cycle follows device time. Adjust `sky.cycleMinutes` in `src/config.js` or preview a fixed hour with `?hour=6` (sunrise), `?hour=18` (sunset) or `?hour=0` (midnight). Remove the parameter to resume the cycle.
+- **Day and night** — a full day takes 24 real minutes. Each real second advances the game by one minute. Adjust `sky.cycleMinutes` in `src/config.js` or preview a fixed hour with `?hour=6` (sunrise), `?hour=18` (sunset) or `?hour=0` (midnight). Remove the parameter to resume the cycle.
 - **Atmosphere** — realistic atmospheric sky + image-based lighting, soft shadows, fog, **wind** (sways grass, drifts leaves, modulates audio), **fireflies**, campfire smoke, **synthesized audio** (forest ambience, birds, wind, footsteps, coaster clack), bloom + vignette postprocessing.
 
 ## 🚀 Quick start
@@ -30,9 +30,9 @@ Open **http://localhost:5173**, click **Enter the forest**, and play.
 
 ### Seasons and wildlife
 
-Each season lasts six minutes and blends into the next over 36 seconds. Showers arrive every 150 seconds and turn to snow in winter. Watch for rabbits and deer along the trail and near landmarks. These effects use the device clock.
+The local calendar sets the Northern Hemisphere season. Spring begins in March, summer in June, autumn in September and winter in December. Showers arrive every 150 seconds and turn to snow in winter. Watch for rabbits and deer along the trail and near landmarks. These effects use the device clock.
 
-Preview with `?season=winter&weather=snow&hour=12`. Choose `spring`, `summer`, `autumn` or `winter` and `clear`, `rain` or `snow`. Omitted options cycle automatically.
+Preview with `?season=winter&weather=snow&hour=12`. Choose `spring`, `summer`, `autumn` or `winter` and `clear`, `rain` or `snow`. Use Esc → World settings to adjust these options live. A fixed time such as 06:30 uses `?hour=6.5`. Returning to automatic settings removes the corresponding parameters.
 
 ### Controls
 
@@ -40,13 +40,13 @@ Preview with `?season=winter&weather=snow&hour=12`. Choose `spring`, `summer`, `
 |---|---|
 | Move | `W` `A` `S` `D` / arrows |
 | Sprint | `Shift` |
-| Orbit camera | Mouse (click to capture, `Esc` to release) |
+| Orbit camera | Mouse (click to capture, `Esc` to open the menu) |
 | Emote while standing still | `1` wave, `2` cheer, `3` dance, `4` nod |
 | Jump | `Space` |
-| Memory trail gallery | `G` to open or close, click a photo to enlarge, arrow keys to browse |
+| Memory trail gallery | Esc → Memory trail, click a photo to enlarge, arrow keys to browse |
 | Enter or exit the nearest car | `E` |
 | Drive, steer and brake | `W/S`, `A/D`, `Space` |
-| Fish, race, hunt for treasure | `F`, `R`, `T` |
+| Fish, race, hunt for treasure | Esc → Activities → select an activity and start it |
 | Stop activity | `X` |
 | Interact / Board / Exit coaster | `E` |
 | Coaster throttle | `W` / `↑` |
@@ -58,9 +58,9 @@ Follow the arrow in the upper left to find the campfire, Clover Mill, Pine Cabin
 
 ## Forest activities
 
-- **Race** — Take the red and blue cars near spawn. Each car seats a driver and a passenger. Both drivers press `R` and follow the arrow to the checkered gate. The cars line up automatically. After the countdown, drive through all 16 gates in order. The first driver back wins. With no peers connected, run the course solo.
-- **Fish** — Press `F` to find the lake bank. On foot, press `F` to cast and again within 1.5 seconds of the bite.
-- **Treasure** — Press `T` to track the map pieces at Clover Mill and Ridge Light. Friends can split up. Press `T` on foot near each marker, then open the chest by Pine Cabin.
+- **Race** — Take the red and blue cars near spawn. Each car seats a driver and a passenger. Both drivers start Race from Activities and follow the arrow to the checkered gate. The cars line up automatically. After the countdown, drive through all 16 gates in order. The first driver back wins. With no peers connected, run the course solo.
+- **Fish** — Start Fishing to find the lake bank. On foot, press `E` to cast and again within 1.5 seconds of the bite.
+- **Treasure** — Start Treasure hunt to track the map pieces at Clover Mill and Ridge Light. Friends can split up. Press `E` on foot near each marker, then open the chest by Pine Cabin.
 
 ## 🖼️ Add your life photos
 

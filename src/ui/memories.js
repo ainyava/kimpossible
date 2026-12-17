@@ -2,7 +2,7 @@ import { state, MODE } from '../state.js';
 import { sites, heightAt } from '../world/terrain.js';
 import './memories.css';
 
-export function createMemoryTrail(boards, props, camera, controller, hud) {
+export function createMemoryTrail(boards, props, camera, hud) {
   const [mill, light, cabin] = sites;
   const stops = [
     { name: 'Welcome Arch', ...props.spawn },
@@ -17,16 +17,16 @@ export function createMemoryTrail(boards, props, camera, controller, hud) {
     } catch { /* Storage is optional in private sessions. */ }
   }
 
-  const badge = document.createElement('button');
+  const badge = document.createElement('div');
   badge.id = 'trail';
   badge.hidden = true;
-  badge.innerHTML = '<strong>[G] Memory trail</strong><br><span></span>';
+  badge.innerHTML = '<strong>Memory trail</strong><br><span></span>';
   document.querySelector('#hud').append(badge);
   const album = document.createElement('dialog');
   album.id = 'memories';
   album.setAttribute('aria-label', 'Memory trail gallery');
   album.innerHTML = `
-    <header><strong></strong><button>Close [G]</button></header>
+    <header><strong></strong><button>Back [Esc]</button></header>
     <section></section>
     <article hidden>
       <button>▦ All photos</button>
@@ -65,7 +65,7 @@ export function createMemoryTrail(boards, props, camera, controller, hud) {
   function refresh() {
     const progress = visited.size + '/' + stops.length;
     title.textContent = 'Memory trail · ' + progress;
-    badge.querySelector('strong').textContent = '[G] Memory trail · ' + progress;
+    badge.querySelector('strong').textContent = 'Memory trail · ' + progress;
     for (const { stop, button, image, text, label } of photos) {
       button.disabled = image.hidden = !visited.has(stop);
       text.textContent = button.disabled ? '◆ Visit ' + stop.name : label || stop.name;
@@ -101,43 +101,20 @@ export function createMemoryTrail(boards, props, camera, controller, hud) {
   back.onclick = overview;
   prev.onclick = () => step(-1);
   next.onclick = () => step(1);
-  let relock = false;
-  // A pending lock request from the start gate can resolve after G.
-  document.addEventListener("pointerlockchange", () => {
-    if (album.open && document.pointerLockElement) {
-      relock = true;
-      document.exitPointerLock();
-    }
-  });
-  badge.onclick = () => {
-    state.keys.clear();
-    relock = !!document.pointerLockElement;
-    if (relock) document.exitPointerLock();
+  function open() {
     overview();
     album.showModal();
-  };
-  album.onclose = () => {
-    badge.blur();
-    if (relock && state.mode !== MODE.CAR) controller.lock();
-  };
+  }
   window.addEventListener('keydown', e => {
-    if (!state.started || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (album.open) {
-      e.stopImmediatePropagation();
-      if (current >= 0 && e.code.startsWith('Arrow')) {
-        e.preventDefault();
-        step(['ArrowRight', 'ArrowDown'].includes(e.code) ? 1 : -1);
-      }
-    }
-    if (e.code === 'KeyG') {
+    if (!album.open) return;
+    if (current >= 0 && e.code.startsWith('Arrow')) {
       e.preventDefault();
-      e.stopImmediatePropagation();
-      if (!e.repeat) album.open ? album.close() : badge.click();
+      step(['ArrowRight', 'ArrowDown'].includes(e.code) ? 1 : -1);
     }
   }, true);
 
   const hint = badge.querySelector('span');
-  return function update() {
+  function update() {
     badge.hidden = false;
     const { x, y, z } = state.player.pos;
     const distance = stop => Math.hypot(stop.x - x, stop.z - z);
@@ -148,7 +125,7 @@ export function createMemoryTrail(boards, props, camera, controller, hud) {
       visited.add(stop);
       try { localStorage.setItem(key(stop.name), '1'); } catch { /* Session only */ }
       refresh();
-      hud.toast(stop.name + ' · New photos! Press G to browse.');
+      hud.toast(stop.name + ' · New photos! Esc → Memory trail.');
     }
     const target = stops.find(stop => !visited.has(stop));
     let line = '★ Trail complete';
@@ -160,5 +137,6 @@ export function createMemoryTrail(boards, props, camera, controller, hud) {
       line = arrow + ' ' + target.name + ' · ' + Math.round(distance(target)) + ' m';
     }
     if (hint.textContent !== line) hint.textContent = line;
-  };
+  }
+  return { update, open };
 }

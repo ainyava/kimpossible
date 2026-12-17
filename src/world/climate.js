@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../utils/math.js';
 
-const seasons = ['spring', 'summer', 'autumn', 'winter'];
+import { currentSeason, seasons, settings } from './settings.js';
 const { smoothstep } = THREE.MathUtils;
 
 // Keep the original grove variation in summer and the evergreen silhouette all year.
@@ -24,10 +24,8 @@ function crownPainter(mesh, evergreen) {
     }
     return array;
   });
-  return (a, b, t) => {
-    const target = mesh.instanceColor.array;
-    for (let i = 0; i < mesh.count * 3; i++)
-      target[i] = palettes[a][i] * (1-t) + palettes[b][i] * t;
+  return season => {
+    mesh.instanceColor.array.set(palettes[season]);
     mesh.instanceColor.needsUpdate = true;
   };
 }
@@ -73,28 +71,23 @@ function precipitation(scene, snow) {
 }
 
 export function createClimate(scene, forest, terrain, particles) {
-  const params = new URLSearchParams(location.search);
-  const fixed = seasons.indexOf(params.get('season'));
-  const weather = params.get('weather');
   const paint = [crownPainter(forest.canopies, false), crownPainter(forest.pines, true)];
   const rain = precipitation(scene, false);
   const snow = precipitation(scene, true);
   let last = -1;
   return (eye, dt) => {
     const seconds = Date.now() / 1000;
-    const year = fixed >= 0 ? fixed : (seconds / 360) % 4;
-    const a = Math.floor(year), b = (a+1) % 4;
-    const t = smoothstep(year-a, .9, 1);
-    const weight = i => (a === i ? 1-t : b === i ? t : 0);
-    const winter = weight(3);
-    if (last !== a+t) {
-      last = a+t;
-      for (const apply of paint) apply(a,b,t);
-      terrain.season.value.set(weight(2), winter);
-      forest.grass.visible = winter < .55;
-      forest.flowers.visible = weight(0) + weight(1) > .5;
-      particles.fireflies.points.visible = winter < .5;
-      particles.leaves.points.visible = weight(2) > .1;
+    const { weather } = settings;
+    const a = seasons.indexOf(currentSeason());
+    const winter = Number(a === 3);
+    if (last !== a) {
+      last = a;
+      for (const apply of paint) apply(a);
+      terrain.season.value.set(Number(a === 2), winter);
+      forest.grass.visible = !winter;
+      forest.flowers.visible = a < 2;
+      particles.fireflies.points.visible = !winter;
+      particles.leaves.points.visible = a === 2;
     }
     const front = seconds % 150;
     const shower = smoothstep(front, 80, 95) * (1-smoothstep(front, 132, 150));

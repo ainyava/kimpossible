@@ -1,3 +1,4 @@
+import { createMenu } from './ui/menu.js';
 import { createActivities, fishingSpot } from './activities.js';
 import { createMemoryTrail } from './ui/memories.js';
 import { createLandmarks } from './world/landmarks.js';
@@ -142,8 +143,9 @@ async function main() {
   toy.group.position.copy(state.player.pos);
   scene.add(toy.group);
   const vehicles = createVehicles(scene, heightAt, collision, controller, net, toy, hud);
-  const updateMemories = createMemoryTrail(billboards.boards, props, camera, controller, hud);
+  const memories = createMemoryTrail(billboards.boards, props, camera, hud);
   const activities = createActivities(scene, camera, vehicles, net, hud);
+  createMenu(controller, activities, memories);
   controller.update(0);
 
   // ---- Input: interact + click-to-lock ----
@@ -153,7 +155,7 @@ async function main() {
   });
 
   function onInteractKey() {
-    if (!state.started || vehicles.interact()) return;
+    if (!state.started || activities.interact() || vehicles.interact()) return;
     if (state.mode === MODE.ROAM) {
       const dz = Math.hypot(
         state.player.pos.x - station.boardZone.center.x,
@@ -371,7 +373,7 @@ async function main() {
     particles.update(dt, { night: phase.night, playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
     props.update(dt, phase.night);
     updateLandmarks(dt);
-    if (state.started) updateMemories();
+    if (state.started) memories.update();
     if (state.started) activities.update();
     billboards.update(viewerPos());
 

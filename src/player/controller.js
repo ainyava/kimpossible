@@ -87,7 +87,8 @@ export function createController(camera, { heightAt, collision, station }) {
   document.addEventListener('pointerlockchange', onLockChange);
 
   function lock() {
-    if (!state.pointerLocked || state.mode === MODE.CAR) document.documentElement.requestPointerLock?.();
+    if (!state.pointerLocked || state.mode === MODE.CAR) document.documentElement.requestPointerLock?.()?.catch(() => { // Browser may require a fresh click after Escape.
+    });
   }
 
   function update(dt) {

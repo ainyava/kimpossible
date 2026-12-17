@@ -127,27 +127,36 @@ export function createActivities(scene, camera, vehicles, net, hud) {
     if (!state.started || e.repeat || e.ctrlKey || e.metaKey || e.altKey ||
         state.mode === MODE.COASTER || document.querySelector('dialog[open]')) return;
     if (e.code === 'KeyX') return stop();
-    if (e.code === 'KeyR' || e.code === 'KeyT' || e.code === 'KeyF') {
-      const next = e.code.slice(-1);
-      if (mode !== next) {
-        stop();
-        mode = next;
-      }
+  });
+
+  function select(next) {
+    if (mode === next) return;
+    stop();
+    mode = next;
+  }
+
+  function interact() {
+    if (!onFoot()) return false;
+    if (mode === 'F' && distance(fishingSpot) <= 4) {
+      cast(performance.now());
+      return true;
     }
-    if (mode === 'F' && e.code === 'KeyF') cast(performance.now());
-    if (mode === 'T' && e.code === 'KeyT' && onFoot()) {
+    if (mode === 'T') {
       const i = targetCache();
       if (distance(caches[i]) > 4) return;
       if (i === 2) {
         stats.round++;
         stats.pieces = 0;
         player.emote = { name:'cheer', duration:2.4, time:0 };
-        return stop('Treasure found! The golden pinecone is yours.');
+        stop('Treasure found! The golden pinecone is yours.');
+        return true;
       }
       stats.pieces |= 1 << i;
       hud.toast(stats.pieces === 3 ? 'Map complete! Search Pine Cabin.' : 'Half a map! Find the other half.');
+      return true;
     }
-  });
+    return false;
+  }
 
   function guide(point) {
     camera.getWorldDirection(direction);
@@ -219,7 +228,7 @@ export function createActivities(scene, camera, vehicles, net, hud) {
       friendsFish += Number(other.fish) || 0;
     }
     if (state.mode === MODE.COASTER) stop();
-    let text = '[F] Fish   [R] Race   [T] Treasure';
+    let text = '[Esc] Menu';
     gate.visible = chest.visible = gem.visible = false;
     if (mode === 'R') {
       text = race(now);
@@ -235,13 +244,13 @@ export function createActivities(scene, camera, vehicles, net, hud) {
         gem.visible = true;
       }
       text = !ready ? 'Lake bank · On foot · '+guide(fishingSpot)
-        : !casting ? '[F] Cast line' : now < bite ? 'Waiting for a bite…' : '[F] REEL IN!';
+        : !casting ? '[E] Cast line' : now < bite ? 'Waiting for a bite…' : '[E] REEL IN!';
       text += '\nCaught '+stats.fish + (net.peers.size ? ' · Friends '+friendsFish : '');
     } else if (mode === 'T') {
       const i = targetCache(), point = caches[i];
       const near = distance(point)<=4 && onFoot();
       text = ['Follow the turning sails','Find the striped beacon','Look west of the cabin'][i] +
-        '\n' + (near ? '[T] '+(i===2?'Open chest':'Take map piece') : 'Search on foot · '+guide(point));
+        '\n' + (near ? '[E] '+(i===2?'Open chest':'Take map piece') : 'Search on foot · '+guide(point));
       place(gem,point);
       gem.visible = true;
       chest.visible = i===2;
@@ -256,5 +265,5 @@ export function createActivities(scene, camera, vehicles, net, hud) {
     if (mode) text += '  [X] Stop';
     if (panel.textContent !== text) panel.textContent = text;
   }
-  return { update, receiveRace };
+  return { update, receiveRace, interact, select, get mode() { return mode; } };
 }
