@@ -11,7 +11,7 @@ test('world controls sync in both directions and on join', async t => {
   });
   t.after(() => relay.kill());
   await once(relay.stdout, 'data');
-  const vite = await createServer({ server: { host: '127.0.0.1' } });
+  const vite = await createServer({ appType: 'custom', server: { host: '127.0.0.1' } });
   t.after(() => vite.close());
   vite.middlewares.use('/world-test', (_req, res) => {
     res.setHeader('Content-Type', 'text/html');
@@ -30,7 +30,7 @@ test('world controls sync in both directions and on join', async t => {
       const { createMenu } = await import('/src/ui/menu.js');
       const { state } = await import('/src/state.js');
       state.started = true;
-      const net = createNetClient({ add() {}, remove() {} }, { seated: () => false, onCar() {} });
+      const net = window.testNet = createNetClient({ add() {}, remove() {} }, { seated: () => false, onCar() {} });
       createMenu({}, {}, {}, net.changeWorld);
       net.connect();
     });
@@ -51,9 +51,15 @@ test('world controls sync in both directions and on join', async t => {
   await check(b, ['winter', '', null]);
   await a.getByLabel('Weather').selectOption('snow');
   await b.getByLabel('Fixed time').fill('06:30');
+  await b.getByLabel('Fixed time').blur();
   await check(a, ['winter', 'snow', '06:30']);
   await check(b, ['winter', 'snow', '06:30']);
+  await a.evaluate(() => window.testNet.changeWorld('fire', true));
   const c = await join();
+  for (const page of [b,c]) await page.waitForFunction(async () => (await import('/src/world/settings.js')).settings.fire);
+  await b.getByLabel('Weather').selectOption('storm');
+  await check(a, ['winter', 'storm', '06:30']);
+  await b.getByLabel('Weather').selectOption('snow');
   await check(c, ['winter', 'snow', '06:30']);
   await c.getByLabel('Season').selectOption('');
   await b.getByLabel('Weather').selectOption('');

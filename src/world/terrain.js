@@ -37,6 +37,7 @@ export function onRoad(x, z) {
     (z > -30 && z < 420 && Math.abs(trailOffset(x, z)) < 5.5);
 }
 
+export const cabinFloor = 9.53;
 export const sites = [
   { name: 'Clover Mill', x: -112, z: 202 },
   { name: 'Ridge Light', x: 136, z: 202 },
@@ -84,7 +85,8 @@ export function heightAt(x, z) {
   const edge = edgeMask(d, W - 150, W - 20);
   y = lerp(y, CONFIG.world.waterLevel - 8, edge);
 
-  return y;
+  const cabin = sites[2];
+  return lerp(y, cabinFloor, insideMask(Math.hypot(x-cabin.x,z-cabin.z), 7, 11));
 }
 
 export function createTerrain(scene) {
@@ -137,13 +139,16 @@ export function createTerrain(scene) {
     metalness: 0.0,
     envMapIntensity: 0.22,
   });
+  const cover = { value: new THREE.Vector2() };
   const season = { value: new THREE.Vector2() };
   mat.onBeforeCompile = shader => {
-    shader.vertexShader = 'attribute vec2 trail; varying vec4 vTrail;\n' +
+    shader.vertexShader = 'varying float terrainX; attribute vec2 trail; varying vec4 vTrail;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        terrainX = position.x;
         vTrail = vec4(trail.x, position.y, position.z, trail.y);`);
+    shader.uniforms.cover = cover;
     shader.uniforms.season = season;
-    shader.fragmentShader = 'uniform vec2 season; varying vec4 vTrail;\n' +
+    shader.fragmentShader = 'uniform vec2 cover; uniform vec2 season; varying float terrainX; varying vec4 vTrail;\n' +
       shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float grain = diffuseColor.g;
         float width = mix(2.4, 3.6, smoothstep(8., 50., vTrail.z)) + 0.35 * sin(vTrail.z * 0.4) + (grain - 0.25) * 5.0;
@@ -154,12 +159,31 @@ export function createTerrain(scene) {
         path *= smoothstep(${CONFIG.world.waterLevel}, 0., vTrail.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(1.15,.82,.16) * grain, .62), season.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.79,.89,1.) * (.62 + grain), season.y);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.31, 0.13) * (0.45 + grain * 2.0), path);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.31, 0.13) * (0.45 + grain * 2.0), path);
+        vec2 tile = floor(vec2(terrainX,vTrail.z)*5.)*.2;
+        float pools = sin(tile.x*1.7+tile.y)+cos(tile.y*2.7-tile.x*.5);
+        float puddle = path*cover.x*smoothstep(.86,1.14,pools);
+        diffuseColor.rgb *= 1.-cover.x*.24;
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.11,.18,.23),puddle);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.79,.88,.97),cover.y*(.8+.1*pools));`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor,.1,puddle);`);
   };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
   scene.add(mesh);
 
-  return { mesh, season, heightAt, lake: LAKE };
+  // Sample the rendered triangles so small plants stay rooted on uneven ground.
+  function surfaceY(x,z) {
+    const n = geo.parameters.widthSegments;
+    const u = (x/W+1)*n/2, v = (z/W+1)*n/2;
+    if(u<0 || v<0 || u>=n || v>=n) return -Infinity;
+    const i = Math.floor(v)*(n+1)+Math.floor(u);
+    const a = u%1, b = v%1;
+    const right = pos.getY(i+1), down = pos.getY(i+n+1);
+    return a+b<=1 ? pos.getY(i)*(1-a-b)+right*a+down*b :
+      pos.getY(i+n+2)*(a+b-1)+right*(1-b)+down*(1-a);
+  }
+  return { mesh, season, cover, surfaceY, heightAt, lake: LAKE };
 }

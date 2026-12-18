@@ -80,9 +80,13 @@ async function main() {
 
   loading.set(0.42, 'Planting the forest…');
   await tick();
-  const forest = createForest(scene, { heightAt, isBlocked, collision });
+  const grassBlocked = (x,z) => Math.hypot(x,z)<13 ||
+    Math.hypot(x-fishingSpot.x,z-fishingSpot.z)<9 ||
+    Math.hypot(x-station.start.x,z-station.start.z)<13 ||
+    track.nearTrack(x,z,3);
+  const forest = createForest(scene, { heightAt, isBlocked, collision, grassBlocked, surfaceY: terrain.surfaceY });
   const props = createProps(scene, { heightAt, collision });
-  const updateLandmarks = createLandmarks(scene, collision);
+  const landmarks = createLandmarks(scene, collision);
   const wildlife = createWildlife(scene, collision);
 
   loading.set(0.62, 'Hanging the billboards…');
@@ -99,7 +103,7 @@ async function main() {
   const particles = createParticles(scene);
   const audio = new AudioEngine();
   state.audio = audio;
-  const climate = createClimate(scene, forest, terrain, particles);
+  const climate = createClimate(scene, forest, terrain, particles, audio);
   const post = createPostprocessing(renderer, scene, camera);
 
   loading.set(0.9, 'Tuning controls & connecting…');
@@ -155,7 +159,10 @@ async function main() {
   });
 
   function onInteractKey() {
-    if (!state.started || activities.interact() || vehicles.interact()) return;
+    if (!state.started || document.querySelector("dialog[open]")) return;
+    const action = cabinAction();
+    if (action) return action.run();
+    if (activities.interact() || vehicles.interact()) return;
     if (state.mode === MODE.ROAM) {
       const dz = Math.hypot(
         state.player.pos.x - station.boardZone.center.x,
@@ -258,7 +265,13 @@ async function main() {
 
   function viewerPos() { return viewer.copy(camera.position); }
 
+  function cabinAction() {
+    if (state.mode === MODE.ROAM) return landmarks.cabin.action(state.player,net);
+  }
+
   function updatePrompt() {
+    const action = cabinAction();
+    if (action) return hud.setPrompt("<b>E</b> · " + action.label);
     const prompt = vehicles.prompt();
     if (prompt) return hud.setPrompt(prompt);
     if (state.mode === MODE.ROAM) {
@@ -307,7 +320,7 @@ async function main() {
   };
   function canEmote() {
     const p = state.player;
-    return state.started && state.mode === MODE.ROAM && p.onGround && !p.moving && !p.climbing;
+    return state.started && state.mode === MODE.ROAM && p.onGround && !p.sitting && !p.moving && !p.climbing;
   }
   window.addEventListener('keydown', e => {
     const gesture = gestures[e.code];
@@ -363,16 +376,18 @@ async function main() {
       }
     }
 
-    const clouds = climate(camera.position, dt);
+    const {clouds,mist} = climate(camera.position, dt);
     wildlife(dt, camera.position);
     updateWind(dt, { base: 0.25 + clouds * .45, speed: effectSpeed });
 
     const phase = env.update(camera.position, dt, clouds);
+    scene.fog.near *= 1-mist*.98;
+    scene.fog.far *= 1-mist*.86;
     lights.update(camera.position, phase);
     lights.sun.intensity *= 1 - clouds * .78;
     particles.update(dt, { night: phase.night, playerPos: viewerPos(), campfirePos: props.campfire.position, heightAt });
     props.update(dt, phase.night);
-    updateLandmarks(dt);
+    landmarks.update(dt,state.time);
     if (state.started) memories.update();
     if (state.started) activities.update();
     billboards.update(viewerPos());

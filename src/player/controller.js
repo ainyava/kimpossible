@@ -99,6 +99,7 @@ export function createController(camera, { heightAt, collision, station }) {
 
     camera.rotation.set(state.player.pitch, state.player.yaw, 0, 'YXZ');
 
+    if (state.player.sitting) return follow(dt);
     const k = state.keys;
     const p = state.player.pos;
     const vel = state.player.vel;

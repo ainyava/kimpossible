@@ -128,7 +128,8 @@ export function createAvatar({ name, color, gender }) {
   const headRest = head.position.y;
   let phase = 0, stride = 0, breath = 0;
   function animate(player, dt) {
-    const { climbing, boarded, moving, sprinting, onGround = true } = player;
+    const { climbing, moving, sprinting, onGround = true } = player;
+    const boarded = player.boarded || player.sitting;
     rockets.visible = !!player.rocket && !boarded;
     flames.visible = !onGround;
     flames.scale.y = .94 + .1*Math.sin(phase*3);

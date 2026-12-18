@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../utils/math.js';
 
-import { currentSeason, seasons, settings, worldNow } from './settings.js';
+import { sheltered } from "./cabin.js";
+import { currentHour, currentSeason, seasons, settings, worldNow } from './settings.js';
 const { smoothstep } = THREE.MathUtils;
 
 // Keep the original grove variation in summer and the evergreen silhouette all year.
@@ -36,7 +37,7 @@ function precipitation(scene, snow) {
   const stride = snow ? 3 : 6;
   const data = new Float32Array(count * stride);
   const geo = new THREE.BufferGeometry();
-  const pos = new THREE.BufferAttribute(data, 3);
+  const pos = new THREE.BufferAttribute(data.slice(), 3);
   geo.setAttribute('position', pos);
   const options = { transparent: true, depthWrite: false };
   const field = snow
@@ -56,25 +57,33 @@ function precipitation(scene, snow) {
     if (!field.visible) return;
     time += dt;
     field.material.opacity = intensity * (snow ? .88 : .43);
+    let written = 0;
     for (let i = 0; i < data.length; i += stride) {
       data[i] = wrap(data[i] + dt * (snow ? .5 + Math.sin(time+i) : 3), eye.x);
       data[i+1] = wrap(data[i+1] - dt * (snow ? 1.6 : 21), eye.y);
       data[i+2] = wrap(data[i+2], eye.z);
+      if (sheltered(data[i],data[i+1],data[i+2])) continue;
       if (!snow) {
         data[i+3] = data[i] - .07;
         data[i+4] = data[i+1] + .49;
         data[i+5] = data[i+2];
       }
+      for(let j=0;j<stride;j++) pos.array[written++]=data[i+j];
     }
+    geo.setDrawRange(0,written/3);
     pos.needsUpdate = true;
   };
 }
 
-export function createClimate(scene, forest, terrain, particles) {
+export function createClimate(scene, forest, terrain, particles, audio) {
   const paint = [crownPainter(forest.canopies, false), crownPainter(forest.pines, true)];
   const rain = precipitation(scene, false);
   const snow = precipitation(scene, true);
-  let last = -1;
+  const lightning = new THREE.HemisphereLight(0xddeaff,0x8292bb,0);
+  scene.add(lightning);
+  let last = -1, lastStrike = -1;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const conditions = { clouds:0, mist:0 };
   return (eye, dt) => {
     const seconds = worldNow() / 1000;
     const { weather } = settings;
@@ -84,17 +93,36 @@ export function createClimate(scene, forest, terrain, particles) {
       last = a;
       for (const apply of paint) apply(a);
       terrain.season.value.set(Number(a === 2), winter);
-      forest.grass.visible = !winter;
       forest.flowers.visible = a < 2;
       particles.fireflies.points.visible = !winter;
       particles.leaves.points.visible = a === 2;
     }
     const front = seconds % 150;
     const shower = smoothstep(front, 80, 95) * (1-smoothstep(front, 132, 150));
-    const intensity = weather === 'clear' ? 0 : ['rain','snow'].includes(weather) ? 1 : shower;
-    const frozen = weather === 'snow' ? 1 : weather === 'rain' ? 0 : winter;
-    rain(eye,dt,intensity * (1-frozen));
-    snow(eye,dt,intensity * frozen);
-    return intensity;
+    const storm = weather === 'storm' ||
+      (!weather && !winter && Math.floor(seconds/150)%3===1 && shower>.85);
+    const intensity = !weather ? shower : Number(['storm','rain','snow'].includes(weather));
+    const frozen = weather ? weather==='snow' : winter;
+    const wet = frozen ? 0 : intensity;
+    const flakes = frozen ? intensity : 0;
+    rain(eye,dt,wet*(storm?1.6:1));
+    snow(eye,dt,flakes);
+    const ground = terrain.cover.value;
+    ground.x = THREE.MathUtils.damp(ground.x,wet,wet ? .22 : .055,dt);
+    ground.y = THREE.MathUtils.damp(ground.y,flakes,flakes ? .048 : .024,dt);
+    forest.grass(eye,a,ground);
+
+    // Every client sees the same sequence of strikes on the relay clock.
+    const cycle = Math.floor(seconds/14);
+    const age = seconds%14 - [2,6,1,4][cycle%4];
+    lightning.intensity = storm && age>=0 && !reduced.matches ? 3.6*Math.exp(-age*6) : 0;
+    const indoors = sheltered(eye.x,eye.y,eye.z);
+    const thunder = storm && age>=1.2 && age<2 && lastStrike!==cycle;
+    if (thunder) lastStrike=cycle;
+    audio.weather(wet,thunder,indoors);
+    conditions.clouds = intensity*(storm?1:.86);
+    conditions.mist = weather==='mist' ? 1 :
+      weather ? 0 : (1-smoothstep(Math.abs(currentHour()-6),.25,2))*(1-intensity);
+    return conditions;
   };
 }

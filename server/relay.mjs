@@ -110,7 +110,7 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'profile') {
       if (!world) {
-        world = { season: '', weather: '', hour: null };
+        world = { fire: false, season: '', weather: '', hour: null };
         for (const key of Object.keys(world)) {
           if (validOption(key, msg.world?.[key])) world[key] = msg.world[key];
         }

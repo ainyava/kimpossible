@@ -1,3 +1,4 @@
+import { furnishCabin } from './cabin.js';
 import * as THREE from 'three';
 import { heightAt, sites, trailOffset } from './terrain.js';
 
@@ -84,18 +85,7 @@ export function createLandmarks(scene, collision) {
   for (const x of [-1.4,1.4]) for (const z of [-1.4,1.4])
     box(beacon,teal,x,14.6,z, .22,3,.22);
 
-  const cabin = place(south.name,south.x,south.z,Math.PI);
-  collision.add(south.x,south.z,.2,Infinity,-Infinity,4,3);
-  box(cabin,timber,0,1,0, 8,6,6);
-  box(cabin,red,2.8,5,-1, 1,5,1);
-  box(cabin,teal,0,1.4,3, 1.6,3,.3);
-  for (const side of [-1,1]) {
-    box(cabin,teal,side*2.35,5,0, 5.85,.45,7.6).rotation.z = -side*.56;
-    box(cabin,0xffbd45,side*2.5,2,3, 1.65,1.65,.2);
-    box(cabin,timber,side*2.5,2,3.15, .12,1.65,.1);
-    box(cabin,timber,side*2.5,2,3.15, 1.65,.12,.1);
-  }
-  for (let i=0;i<5;i++) box(cabin,0x985032,0,4.2+i*.45,0, 7-i*1.4,.46,6);
+  const cabin = furnishCabin(place(south.name,south.x,south.z,0), collision, box);
 
   sign(5,16,Math.PI,['FOREST LOOP','^  75 m']);
   sign(8-trailOffset(0,82),82,Math.PI,['< Ridge Light','^ Pine Cabin','Clover Mill >']);
@@ -103,5 +93,5 @@ export function createLandmarks(scene, collision) {
   sign(129,196,-Math.PI/2,[east.name]);
   sign(20,320,Math.PI,[south.name]);
   sign(-8-trailOffset(0,294),294,0,['^ Welcome Arch']);
-  return dt => { sails.rotation.z += dt * .38; };
+  return { cabin, update(dt,t) { sails.rotation.z += dt * .38; cabin.update(t); } };
 }

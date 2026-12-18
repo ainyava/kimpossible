@@ -53,6 +53,39 @@ export class AudioEngine {
     this.clackGain.connect(this.master);
   }
 
+  weather(rain, thunder, indoors) {
+    if (!this.enabled) return;
+    const ctx = this.ctx;
+    if (!this.rainGain) {
+      this.rainGain = ctx.createGain();
+      this.rainGain.gain.value = 0;
+      const source = ctx.createBufferSource();
+      source.buffer = this._noise;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1800;
+      source.connect(filter).connect(this.rainGain).connect(this.master);
+      source.start();
+    }
+    const now = ctx.currentTime;
+    this.rainGain.gain.setTargetAtTime(rain*(indoors ? .035 : .105),now,.3);
+    if (!thunder) return;
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = this._noise;
+    rumble.loop = true;
+    const low = ctx.createBiquadFilter();
+    low.frequency.setValueAtTime(190,now);
+    low.frequency.exponentialRampToValueAtTime(54,now+3);
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0,now);
+    volume.gain.linearRampToValueAtTime(indoors ? .6 : 1.2,now+.11);
+    volume.gain.exponentialRampToValueAtTime(.001,now+3.5);
+    rumble.connect(low).connect(volume).connect(this.master);
+    rumble.start();
+    rumble.stop(now+3.5);
+  }
+
   _noiseBuffer(seconds) {
     const ctx = this.ctx;
     const len = ctx.sampleRate * seconds;
