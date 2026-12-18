@@ -40,6 +40,7 @@ export function createNetClient(scene, { onRace, onCar, seated, onCoaster, onInt
       state.net.relayUp = false; state.net.connected = false;
       if (was) onCar({ seats: [] });
       cleanupPeers();
+      onInteract(null, { riders: [] });
       if (was) onPeersChanged?.();
       scheduleReconnect();
     };
@@ -65,6 +66,7 @@ export function createNetClient(scene, { onRace, onCar, seated, onCoaster, onInt
         state.net.id = m.id;
         if (seated('solo')) onCar({ seats: [] });
         state.net.connected = true;
+        if (state.coaster.boarded) send({ type: MSG.INTERACT, action: 'claim' });
         for (const p of (m.peers || [])) ensurePeer(p.id, p.name, p.color, p.gender);
         onPeersChanged?.();
         break;
@@ -131,7 +133,7 @@ export function createNetClient(scene, { onRace, onCar, seated, onCoaster, onInt
       }
       if (p.snap) {
         p.avatar.update(p.snap, dt);
-        p.avatar.group.visible = !p.snap.boarded;
+        p.avatar.group.visible = true;
       }
     }
   }

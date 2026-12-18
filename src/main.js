@@ -125,18 +125,31 @@ async function main() {
   camera.position.set(state.player.pos.x, state.player.pos.y + CONFIG.player.eyeHeight, state.player.pos.z);
 
   // ---- Networking ----
+  let riders = [];
   const net = createNetClient(scene, {
     onRace: message => activities.receiveRace(message),
     onCar: message => vehicles.receive(message),
-    seated: id => vehicles.seated(id),
+    seated: id => vehicles.seated(id) || riders.includes(id),
     onCoaster: (from, data) => {
-      state.coaster.driverId = from;
-      const localDriving = state.coaster.boarded && state.coaster.driverId === state.net.id;
-      if (!localDriving) { cart.setT(data.t); cart.setSpeed(data.speed); }
+      if (from !== riders[0]) return;
+      cart.setT(data.t);
+      cart.setSpeed(data.speed);
     },
-    onInteract: (from, m) => {
-      if (m.action === 'claim') state.coaster.driverId = from;
-      else if (m.action === 'release' && state.coaster.driverId === from) state.coaster.driverId = null;
+    onInteract: (_, { riders: seats, pose, denied }) => {
+      riders = seats;
+      const previous = state.coaster.driverId;
+      state.coaster.driverId = riders[0] ?? null;
+      if (pose && previous !== state.net.id) {
+        cart.setT(pose.t);
+        cart.setSpeed(pose.speed);
+      } else if (!riders.length && !state.coaster.boarded) cart.reset();
+      if (denied && state.coaster.boarded) {
+        exitCoaster();
+        hud.toast('No coaster seat available.');
+      } else if (state.coaster.boarded && riders.includes(state.net.id)) {
+        if (previous !== riders[0] || riders.at(-1) === state.net.id)
+          hud.toast(riders[0] === state.net.id ? 'You’re driving! W to throttle, S to brake.' : 'Riding along — enjoy the tour!');
+      }
     },
     onPeersChanged: refreshPlayerList,
     onToast: (t) => hud.toast(t),
@@ -182,37 +195,34 @@ async function main() {
       hud.toast('Climb the ladder to the boarding platform first.');
       return;
     }
+    if (riders.length >= 4) return hud.toast('All four coaster seats are taken.');
     setMode(MODE.COASTER);
-    cart.group.add(toy.group);
-    toy.group.visible = true;
-    toy.group.scale.setScalar(.78);
-    toy.group.position.set(-.42, .83 - .54 * .78, .55);
-    toy.group.rotation.y = Math.PI;
-    toy.animate({ boarded: true }, 0);
     state.coaster.boarded = true;
     state.coaster.camYaw = 0;
     state.coaster.camPitch = 0;
     state.player.vel.set(0, 0, 0);
-    if (state.coaster.driverId == null) {
-      state.coaster.driverId = state.net.id;
-      net.sendInteract({ action: 'claim' });
-      hud.toast("You're driving! W / ↑ to throttle, S / ↓ to brake");
-    } else {
-      hud.toast('Riding along — enjoy the tour!');
-    }
+    if (state.net.connected) net.sendInteract({ action: 'claim' });
+    else hud.toast('You’re driving! W to throttle, S to brake.');
     refreshPlayerList();
   }
 
+  function seatRider(avatar, index) {
+    const group = avatar.group;
+    if (group.parent !== cart.group) cart.group.add(group);
+    group.visible = true;
+    group.scale.setScalar(.78);
+    group.position.set(index % 2 ? .42 : -.42, .83 - .54 * .78, index < 2 ? .55 : -.35);
+    group.rotation.set(0, Math.PI, 0);
+    avatar.animate({ boarded: true }, 0);
+  }
+
   function exitCoaster() {
-    if (state.coaster.driverId === state.net.id) {
-      state.coaster.driverId = null;
-      net.sendInteract({ action: 'release' });
-    }
+    if (state.net.connected) net.sendInteract({ action: 'release' });
+    else cart.reset();
     setMode(MODE.ROAM);
     scene.add(toy.group);
     toy.group.scale.setScalar(1);
     state.coaster.boarded = false;
-    const fr = track.frameAt(cart.getT());
     state.player.pos.set(station.exitPoint.x, station.exitPoint.y, station.exitPoint.z);
     state.player.vel.set(0, 0, 0);
     camera.up.set(0, 1, 0);
@@ -291,7 +301,7 @@ async function main() {
         hud.setPrompt(state.player.rocket ? 'Space rise · Q descend · WASD fly' : null);
       }
     } else {
-      hud.setPrompt('<b>W</b>/<b>↑</b> throttle · <b>S</b>/<b>↓</b> brake · <b>E</b> to get off');
+      hud.setPrompt(state.net.connected && riders[0] !== state.net.id ? 'Passenger · <b>E</b> to get off' : '<b>W</b>/<b>↑</b> throttle · <b>S</b>/<b>↓</b> brake · <b>E</b> to get off');
     }
   }
 
@@ -343,6 +353,11 @@ async function main() {
 
     let effectSpeed = 0;
 
+    if (state.mode !== MODE.COASTER) cart.sync(dt, false, {});
+    riders.forEach((id, index) => {
+      const peer = net.peers.get(id);
+      if (peer) seatRider(peer.avatar, index);
+    });
     const carSpeed = vehicles.update(dt);
     const emote = state.player.emote;
     if (emote) {
@@ -366,7 +381,9 @@ async function main() {
         const stride = state.player.sprinting ? 2.6 : 1.9;
         if (state.player.moving && stepDistance > stride) { stepDistance = 0; audio.footstep(state.player.sprinting); }
       } else {
-        const driving = state.coaster.boarded && (state.coaster.driverId === state.net.id || state.coaster.driverId == null);
+        const seat = riders.indexOf(state.net.id);
+        seatRider(toy, seat < 0 ? Math.min(riders.length, 3) : seat);
+        const driving = !state.net.connected || seat === 0;
         const input = {
           forward: state.keys.has('KeyW') || state.keys.has('ArrowUp'),
           back: state.keys.has('KeyS') || state.keys.has('ArrowDown'),

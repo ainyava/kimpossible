@@ -14,6 +14,18 @@ const wss = new WebSocketServer({ host: HOST, port: PORT }, () => {
 
 /** @type {Map<WebSocket, {id:number, name:string, color:string, gender?:string}>} */
 const clients = new Map();
+const riders = [];
+let coasterPose = null;
+function roster() {
+  return { type: 'interact', riders, pose: coasterPose };
+}
+function leaveCoaster(id) {
+  const seat = riders.indexOf(id);
+  if (seat < 0) return;
+  riders.splice(seat, 1);
+  if (!riders.length) coasterPose = null;
+  broadcast(null, roster());
+}
 let world = null;
 let nextId = 1;
 const cars = [-2.1, 2.1].map((x, carId) => ({
@@ -45,6 +57,7 @@ wss.on('connection', (ws) => {
   const peers = [...clients.values()].filter((c) => c.id !== id && c.gender);
   send(ws, { type: 'hello', id, serverTime: Date.now(), peers });
 
+  send(ws, roster());
   for (const car of cars) send(ws, car);
   ws.on('message', (raw) => {
     let msg;
@@ -54,7 +67,7 @@ wss.on('connection', (ws) => {
     const car = cars.find(c => c.carId === (msg.carId ?? 0));
     if (msg.type === 'seat' && car) {
       if (!msg.enter) leaveCar(id);
-      else if (!cars.some(c => c.seats.includes(id)) && car.seats.length < 2) {
+      else if (!riders.includes(id) && !cars.some(c => c.seats.includes(id)) && car.seats.length < 2) {
         car.seats.push(id);
         broadcast(null, car);
       }
@@ -125,7 +138,23 @@ wss.on('connection', (ws) => {
     }
 
     // Relay gameplay messages to everyone else, tagged with sender id.
-    if (msg.type === 'state' || msg.type === 'coaster' || msg.type === 'interact') {
+    if (msg.type === 'interact') {
+      if (msg.action === 'release') leaveCoaster(id);
+      if (msg.action === 'claim' && !riders.includes(id)) {
+        if (riders.length >= 4 || cars.some(c => c.seats.includes(id))) {
+          send(ws, { ...roster(), denied: true });
+          return;
+        }
+        riders.push(id);
+        broadcast(null, roster());
+      }
+    }
+    if (msg.type === 'coaster' && riders[0] === id &&
+        Number.isFinite(msg.t) && Number.isFinite(msg.speed)) {
+      coasterPose = { t: msg.t, speed: msg.speed };
+      broadcast(ws, { type: 'coaster', ...coasterPose, from: id });
+    }
+    if (msg.type === 'state') {
       broadcast(ws, { ...msg, from: me.id });
     }
   });
@@ -135,6 +164,7 @@ wss.on('connection', (ws) => {
     clients.delete(ws);
     if (!clients.size) world = null;
     leaveCar(id);
+    leaveCoaster(id);
     if (me) broadcast(ws, { type: 'leave', id: me.id });
     console.log(`[relay] client ${me?.id} disconnected (${clients.size} online)`);
   });
