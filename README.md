@@ -46,6 +46,7 @@ Walk through the front doorway from the forest loop. Press **E** beside the hear
 | Sprint | `Shift` |
 | Orbit camera | Mouse (click to capture, `Esc` to open the menu) |
 | Emote while standing still | `1` wave, `2` cheer, `3` dance, `4` nod |
+| Hug or kiss | Stand close together and press `5` for a hug or `6` for a kiss. Your friend presses the same key within 8 seconds. Move to cancel. |
 | Jump | `Space` |
 | Memory trail gallery | Esc → Memory trail, click a photo to enlarge, arrow keys to browse |
 | Enter or exit the nearest car | `E` |

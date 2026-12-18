@@ -8,7 +8,10 @@ import { damp } from '../utils/math.js';
 export function createAvatar({ name, color, gender }) {
   const group = new THREE.Group();
   const body = new THREE.Group();
-  group.add(body);
+  // Offset just the visible rig so paired poses never move the collision capsule.
+  const pose = new THREE.Group();
+  group.add(pose);
+  pose.add(body);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
   const ink = 0x242239, hair = 0x502e32, skin = 0xffb77d, white = 0xfff1cb;
   const pack = 0xc04928, gold = 0xffab32;
@@ -118,13 +121,19 @@ export function createAvatar({ name, color, gender }) {
   if (name) {
     const tag = nameTag(name, color);
     tag.position.y = 2.15;
-    group.add(tag);
+    pose.add(tag);
   }
 
   const { pack: rockets, flames } = rocketPack();
   rockets.position.set(0,.88,.42);
   rockets.visible = false;
   body.add(rockets);
+  const heart = joint(0, 0, [
+    ...[1,3,5,7].map((w,i) => [0xff3965, 0, i*.055, 0, w*.055, .056, .055]),
+    ...[-1,1].map(s => [0xff3965, s*.11, .22, 0, .165, .056, .055]),
+    ...[-1,1].map(s => [0xff3965, s*.11, .275, 0, .055, .056, .055]),
+  ]);
+  heart.visible = heart.castShadow = false;
   const headRest = head.position.y;
   let phase = 0, stride = 0, breath = 0;
   function animate(player, dt) {
@@ -138,6 +147,24 @@ export function createAvatar({ name, color, gender }) {
     phase += dt * (climbing ? 8 : sprinting ? 14 : 10);
     const swing = Math.sin(phase) * stride;
     breath += dt * 2.5;
+    const pair = !boarded && avatar.pair;
+    const kiss = pair?.name === 'kiss';
+    const ramp = pair ? Math.min(1, pair.time / .75, (3 - pair.time) / .65) : 0;
+    const weight = ramp*ramp*(3 - 2*ramp);
+    pose.position.set(0,0,0);
+    pose.rotation.y = 0;
+    if (pair) {
+      const turn = pair.yaw - group.rotation.y;
+      pose.rotation.y = Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, weight*2);
+      pose.position.set(0, 0, kiss ? .42 : .29).applyAxisAngle(up, pair.yaw)
+        .add(pair.center).sub(group.position).applyAxisAngle(up, -group.rotation.y).multiplyScalar(weight);
+    }
+    heart.visible = !!pair?.first && pair.time > .65;
+    if (heart.visible) {
+      heart.position.set(0, 2.26 + .24*(pair.time-.65), -.35);
+      heart.rotation.y = pair.time*2;
+      heart.scale.setScalar(weight * Math.min(1,(pair.time-.65)*4) * (1 + .12*Math.sin(pair.time*10)));
+    }
     const gesture = player.emote;
     const t = Number.isFinite(gesture?.time) ? gesture.time : 0;
     const beat = Math.sin(t * Math.PI * 4);
@@ -155,7 +182,10 @@ export function createAvatar({ name, color, gender }) {
     head.position.y = headRest + (idle && !boarded ? .012 * Math.sin(breath) : 0);
     tail.rotation.x = boarded ? 0 : -.24 * Math.abs(swing);
     tail.rotation.z = boarded ? 0 : .18 * swing;
-    head.rotation.z = boarded ? 0 : swing * .045;
+    head.rotation.z = boarded ? 0 : swing * .045 + weight*(kiss ? -.14 : -.32);
+    head.position.x = kiss ? 0 : .29*weight;
+    head.position.z = kiss ? -.104*weight : 0;
+    head.rotation.y = kiss ? 0 : .42*weight;
     for (let i = 0; i < 2; i++) {
       const step = i ? swing : -swing;
       const side = i ? 1 : -1;
@@ -168,6 +198,10 @@ export function createAvatar({ name, color, gender }) {
       if (gesture?.name === 'dance') {
         spread = 1.42 + side * dance * .82;
         reach = .45 * beat;
+      }
+      if (pair) {
+        reach += ((kiss ? 1.03 : pair.first ? 1.68 : 1.31) - reach)*weight;
+        spread += ((kiss ? -.17 : .08) - spread)*weight;
       }
       legs[i].rotation.x += (leg - legs[i].rotation.x) * blend;
       arms[i].rotation.x += (reach - arms[i].rotation.x) * blend;
@@ -192,7 +226,9 @@ export function createAvatar({ name, color, gender }) {
       rgb.needsUpdate = true;
     }
   }
-  return { group, update, animate, setColor, setGender };
+  const up = new THREE.Vector3(0,1,0);
+  const avatar = { group, update, animate, setColor, setGender, pair: null };
+  return avatar;
 }
 
 function nameTag(name, color) {

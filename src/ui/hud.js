@@ -58,11 +58,13 @@ export function createHUD() {
     }
   }
 
-  function toast(text) {
+  function toast(text, duration = 3700) {
     if (!toastBox) return;
     const t = document.createElement('div'); t.className = 't'; t.textContent = text;
     toastBox.appendChild(t);
-    setTimeout(() => t.remove(), 3700);
+    const dismiss = () => t.remove();
+    setTimeout(dismiss, duration);
+    return dismiss;
   }
 
   function setNet(connected) {

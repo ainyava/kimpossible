@@ -6,6 +6,7 @@ import { createLandmarks } from './world/landmarks.js';
 // networking and HUD into a single render loop. See README for controls and deployment.
 import { createVehicles } from './player/vehicles.js';
 import * as THREE from 'three';
+import { createPairs } from './player/pairs.js';
 import { createAvatar } from './player/avatar.js';
 import { CONFIG, pickColor } from './config.js';
 import { state, MODE, setMode } from './state.js';
@@ -314,6 +315,7 @@ async function main() {
     camera.updateProjectionMatrix();
   }
 
+  const pairs = createPairs(toy, vehicles, hud, canEmote);
   const gestures = {
     Digit1: ['wave', 2], Digit2: ['cheer', 2.4],
     Digit3: ['dance', 4], Digit4: ['nod', 1.4],
@@ -324,8 +326,11 @@ async function main() {
   }
   window.addEventListener('keydown', e => {
     const gesture = gestures[e.code];
-    if (!gesture || e.repeat || e.altKey || e.ctrlKey || e.metaKey ||
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey ||
         !canEmote() || document.querySelector('dialog[open]')) return;
+    if (e.code === 'Digit5') return pairs.invite('hug');
+    if (e.code === 'Digit6') return pairs.invite('kiss');
+    if (!gesture) return;
     const [name, duration] = gesture;
     state.player.emote = { name, duration, time: 0 };
   });
@@ -354,7 +359,7 @@ async function main() {
         const turn = state.player.facing - toy.group.rotation.y;
         toy.group.rotation.y += damp(0, Math.atan2(Math.sin(turn), Math.cos(turn)), 18, dt);
         if (!canEmote()) state.player.emote = null;
-        toy.animate(state.player, dt);
+
         effectSpeed = state.player.vel.length();
         // footstep cadence
         stepDistance += effectSpeed * dt;
@@ -404,6 +409,8 @@ async function main() {
     else hud.hideSpeed();
 
     post.setSpeed(state.mode === MODE.COASTER ? cart.getSpeed() : 0);
+    pairs.update();
+    if (state.started && state.mode === MODE.ROAM) toy.animate(state.player, dt);
     net.update(dt);
 
     listAcc += dt;
